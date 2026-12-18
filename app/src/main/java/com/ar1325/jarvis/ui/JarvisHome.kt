@@ -53,12 +53,20 @@ fun JarvisHome(
     voiceStatus: String,
     speechStatus: String,
     isListening: Boolean,
+    isPreparingWakeWordModel: Boolean,
+    isWakeWordModelDownloaded: Boolean,
+    wakeWordModelProgress: Int,
+    wakeWordModelStatus: String,
+    isWakeWordEnabled: Boolean,
+    wakeWordStatus: String,
     onOpenNotificationSettings: () -> Unit,
     onRequestShizuku: () -> Unit,
     onRequestAssistantRole: () -> Unit,
     onStartVoiceInput: () -> Unit,
     onCancelVoiceInput: () -> Unit,
     onPrepareLocalModel: () -> Unit,
+    onPrepareWakeWordModel: () -> Unit,
+    onToggleWakeWord: () -> Unit,
     onRunCommand: (String) -> Unit
 ) {
     var command by remember { mutableStateOf("Menea la chapa") }

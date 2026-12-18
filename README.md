@@ -16,7 +16,8 @@ JARVIS is being developed as an on-device assistant for the Samsung Galaxy A55. 
 ## Target device
 
 - Samsung Galaxy A55 (SM-A556E)
-- Android 17 / One UI 9 target environment
+- Android 17 / One UI 9 runtime test device
+- Initial compile/target SDK: Android 16 (API 36), the stable SDK baseline; Android 17 (API 37) remains a preview SDK in the current developer channel.
 - 8 GB physical RAM
 
 The app should remain useful when model assets are not downloaded and when Shizuku is unavailable.
@@ -49,7 +50,7 @@ Technology choices are recorded in `docs/architecture.md` and must be validated 
 
 ## Build
 
-Requirements: JDK 17 or newer and Android SDK Platform 37.
+Requirements: JDK 17 or newer and Android SDK Platform 36.
 
 Linux / macOS:
 ```bash

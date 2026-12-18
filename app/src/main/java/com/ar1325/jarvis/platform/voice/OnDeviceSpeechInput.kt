@@ -31,44 +31,74 @@ class OnDeviceSpeechInput(context: Context) {
             return false
         }
 
+        var createdRecognizer: SpeechRecognizer? = null
         return try {
-            recognizer?.destroy()
-            recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(appContext).apply {
-                setRecognitionListener(object : RecognitionListener {
-                    override fun onReadyForSpeech(params: Bundle?) = onReady()
-                    override fun onBeginningOfSpeech() = Unit
-                    override fun onRmsChanged(rmsdB: Float) = Unit
-                    override fun onBufferReceived(buffer: ByteArray?) = Unit
-                    override fun onEndOfSpeech() = Unit
-                    override fun onError(error: Int) {
-                        onFinished()
-                        onFailure(errorMessage(error))
-                    }
-                    override fun onResults(results: Bundle?) {
-                        val text = results
-                            ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                            ?.firstOrNull()
-                        if (text.isNullOrBlank()) onFailure("No pude entender lo que dijiste.")
-                        else onResult(text)
-                        onFinished()
-                    }
-                    override fun onPartialResults(partialResults: Bundle?) = Unit
-                    override fun onEvent(eventType: Int, params: Bundle?) = Unit
-                })
+            val previous = recognizer
+            recognizer = null
+            runCatching { previous?.cancel() }
+            runCatching { previous?.destroy() }
 
-                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-ES")
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "es-ES")
-                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-                    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
-                }
-                startListening(intent)
+            val activeRecognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(appContext)
+            createdRecognizer = activeRecognizer
+            recognizer = activeRecognizer
+
+            fun releaseIfCurrent() {
+                if (recognizer === activeRecognizer) recognizer = null
+                runCatching { activeRecognizer.destroy() }
             }
+
+            activeRecognizer.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: Bundle?) {
+                    if (recognizer === activeRecognizer) onReady()
+                }
+
+                override fun onBeginningOfSpeech() = Unit
+                override fun onRmsChanged(rmsdB: Float) = Unit
+                override fun onBufferReceived(buffer: ByteArray?) = Unit
+                override fun onEndOfSpeech() = Unit
+
+                override fun onError(error: Int) {
+                    try {
+                        if (recognizer === activeRecognizer) onFailure(errorMessage(error))
+                    } finally {
+                        releaseIfCurrent()
+                        onFinished()
+                    }
+                }
+
+                override fun onResults(results: Bundle?) {
+                    try {
+                        if (recognizer === activeRecognizer) {
+                            val text = results
+                                ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                                ?.firstOrNull()
+                            if (text.isNullOrBlank()) onFailure("No pude entender lo que dijiste.")
+                            else onResult(text)
+                        }
+                    } finally {
+                        releaseIfCurrent()
+                        onFinished()
+                    }
+                }
+
+                override fun onPartialResults(partialResults: Bundle?) = Unit
+                override fun onEvent(eventType: Int, params: Bundle?) = Unit
+            })
+
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-ES")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "es-ES")
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            }
+            activeRecognizer.startListening(intent)
             true
         } catch (exception: RuntimeException) {
+            if (recognizer === createdRecognizer) recognizer = null
+            runCatching { createdRecognizer?.destroy() }
+            onFailure("No pude iniciar el micrófono: \${exception.message ?: "error del sistema"}.")
             onFinished()
-            onFailure("No pude iniciar el micrófono: ${exception.message ?: "error del sistema"}.")
             false
         }
     }
@@ -78,8 +108,10 @@ class OnDeviceSpeechInput(context: Context) {
     }
 
     fun release() {
-        runCatching { recognizer?.destroy() }
+        val active = recognizer
         recognizer = null
+        runCatching { active?.cancel() }
+        runCatching { active?.destroy() }
     }
 
     private fun errorMessage(code: Int): String = when (code) {

@@ -2,6 +2,7 @@ package com.ar1325.jarvis
 
 import android.Manifest
 import android.app.ActivityManager
+import android.app.ApplicationExitInfo
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.role.RoleManager
@@ -67,6 +68,8 @@ class MainActivity : ComponentActivity() {
 
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var wakeWordMonitorJob: Job? = null
+    private var wakeWordServiceLaunchTimeMs = 0L
+    private var wakeWordCrashReported = false
     private var shizukuBindRequested = false
     private var remoteShizukuService: IJarvisUserService? = null
 
@@ -345,18 +348,56 @@ class MainActivity : ComponentActivity() {
             (notification == null ||
                 notification.flags and Notification.FLAG_ONGOING_EVENT != 0)
 
+        if (serviceRunning) {
+            wakeWordCrashReported = false
+        }
+
         if (notificationText.isNotBlank()) {
             wakeWordStatus = notificationText
         } else if (!serviceRunning) {
             val wasStartingOrRunning = wakeWordStatus.startsWith("Android está iniciando") ||
                 wakeWordStatus.startsWith("Cargando el detector") ||
                 wakeWordStatus.startsWith("Escuchando «Jarvis»")
-            if (wasStartingOrRunning) {
-                wakeWordStatus = "El proceso de activación se cerró. La aplicación principal sigue disponible."
+            if (wasStartingOrRunning && !wakeWordCrashReported) {
+                wakeWordStatus = describeWakeWordProcessExit()
+                wakeWordCrashReported = true
             } else if (wakeWordStatus == "Deteniendo escucha…") {
                 wakeWordStatus = "Escucha de activación detenida."
             }
         }
+    }
+
+    private fun describeWakeWordProcessExit(): String {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val latestExit = getSystemService(ActivityManager::class.java)
+                ?.getHistoricalProcessExitReasons(packageName, 0, 12)
+                ?.firstOrNull { exit ->
+                    exit.processName == "$packageName:wakeword" &&
+                        (wakeWordServiceLaunchTimeMs == 0L || exit.timestamp >= wakeWordServiceLaunchTimeMs)
+                }
+
+            if (latestExit != null) {
+                val reason = when (latestExit.reason) {
+                    ApplicationExitInfo.REASON_CRASH_NATIVE ->
+                        "Android registró un cierre fatal dentro del código nativo del detector. Revisa Sherpa-ONNX y los archivos ONNX."
+                    ApplicationExitInfo.REASON_CRASH ->
+                        "Android registró una excepción no controlada en el proceso del detector."
+                    ApplicationExitInfo.REASON_ANR ->
+                        "Android terminó el proceso del detector por falta de respuesta."
+                    ApplicationExitInfo.REASON_LOW_MEMORY ->
+                        "Android terminó el proceso del detector por presión de memoria."
+                    ApplicationExitInfo.REASON_SIGNALED ->
+                        "El proceso del detector terminó por una señal del sistema."
+                    else ->
+                        "Android registró la terminación del proceso del detector (código ${latestExit.reason})."
+                }
+                val detail = latestExit.description
+                    ?.takeIf { it.isNotBlank() }
+                    ?.take(180)
+                return if (detail != null) "$reason Detalle: $detail" else reason
+            }
+        }
+        return "El proceso de activación terminó inesperadamente. La aplicación principal sigue disponible."
     }
 
     override fun onDestroy() {
@@ -567,6 +608,8 @@ class MainActivity : ComponentActivity() {
 
         try {
             isWakeWordEnabled = false
+            wakeWordCrashReported = false
+            wakeWordServiceLaunchTimeMs = System.currentTimeMillis()
             wakeWordStatus = "Android está iniciando el servicio y preparando Sherpa-ONNX…"
             ContextCompat.startForegroundService(this, serviceIntent)
             feedback = "JARVIS está preparando la detección de «Jarvis»."

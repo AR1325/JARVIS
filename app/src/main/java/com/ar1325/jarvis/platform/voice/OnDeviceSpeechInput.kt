@@ -97,7 +97,7 @@ class OnDeviceSpeechInput(context: Context) {
         } catch (exception: RuntimeException) {
             if (recognizer === createdRecognizer) recognizer = null
             runCatching { createdRecognizer?.destroy() }
-            onFailure("No pude iniciar el micrófono: \${exception.message ?: "error del sistema"}.")
+            onFailure("No pude iniciar el micrófono: ${exception.message ?: "error del sistema"}.")
             onFinished()
             false
         }

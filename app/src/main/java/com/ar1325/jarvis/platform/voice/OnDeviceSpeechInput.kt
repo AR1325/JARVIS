@@ -39,7 +39,7 @@ class OnDeviceSpeechInput(context: Context) {
                     override fun onBeginningOfSpeech() = Unit
                     override fun onRmsChanged(rmsdB: Float) = Unit
                     override fun onBufferReceived(buffer: ByteArray?) = Unit
-                    override fun onEndOfSpeech() = onFinished()
+                    override fun onEndOfSpeech() = Unit
                     override fun onError(error: Int) {
                         onFinished()
                         onFailure(errorMessage(error))

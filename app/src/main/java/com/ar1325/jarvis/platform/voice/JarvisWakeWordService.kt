@@ -72,7 +72,7 @@ class JarvisWakeWordService : Service() {
     @Volatile private var isWaitingForCommand = false
     @Volatile private var isDestroyed = false
 
-    private var audioRecord: AudioRecord? = null
+    @Volatile private var audioRecord: AudioRecord? = null
     private var spottingThread: Thread? = null
     private var recognizer: SpeechRecognizer? = null
 
@@ -101,7 +101,7 @@ class JarvisWakeWordService : Service() {
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun promoteToForeground(message: String) {
+    private fun buildNotification(message: String): Notification {
         val stopIntent = Intent(this, JarvisWakeWordService::class.java).apply {
             action = ACTION_STOP
         }
@@ -121,16 +121,19 @@ class JarvisWakeWordService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+        return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_jarvis)
             .setContentTitle("JARVIS · Palabra de activación")
             .setContentText(message)
             .setContentIntent(contentPendingIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .addAction(0, "Detener", stopPendingIntent)
+            .addAction(R.drawable.ic_jarvis, "Detener", stopPendingIntent)
             .build()
+    }
 
+    private fun promoteToForeground(message: String) {
+        val notification = buildNotification(message)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
                 NOTIFICATION_ID,
@@ -143,15 +146,8 @@ class JarvisWakeWordService : Service() {
     }
 
     private fun updateNotification(message: String) {
-        val manager = getSystemService(NotificationManager::class.java)
-        val current = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_jarvis)
-            .setContentTitle("JARVIS · Palabra de activación")
-            .setContentText(message)
-            .setOngoing(true)
-            .setOnlyAlertOnce(true)
-            .build()
-        manager.notify(NOTIFICATION_ID, current)
+        getSystemService(NotificationManager::class.java)
+            .notify(NOTIFICATION_ID, buildNotification(message))
         WakeWordRuntimeState.status = message
         publishStatus()
     }
@@ -227,6 +223,7 @@ class JarvisWakeWordService : Service() {
                 }
 
                 audioRecord = recorder
+                if (isDestroyed || !isSpotting) return@thread
                 recorder.startRecording()
                 WakeWordRuntimeState.status = "Escuchando «Jarvis» sin conexión."
                 mainHandler.post { updateNotification(WakeWordRuntimeState.status) }
@@ -262,12 +259,16 @@ class JarvisWakeWordService : Service() {
                     if (wakeWordDetected) break
                 }
             } catch (exception: Exception) {
-                WakeWordRuntimeState.status =
-                    "Detector detenido: ${exception.message ?: "error desconocido"}."
-                WakeWordRuntimeState.isRunning = false
-                mainHandler.post {
-                    updateNotification(WakeWordRuntimeState.status)
-                    stopSelf()
+                if (!isDestroyed) {
+                    WakeWordRuntimeState.status =
+                        "Detector detenido: ${exception.message ?: "error desconocido"}."
+                    WakeWordRuntimeState.isRunning = false
+                    mainHandler.post {
+                        if (!isDestroyed) {
+                            updateNotification(WakeWordRuntimeState.status)
+                            stopSelf()
+                        }
+                    }
                 }
             } finally {
                 isSpotting = false
@@ -419,9 +420,9 @@ class JarvisWakeWordService : Service() {
         WakeWordRuntimeState.isRunning = false
         WakeWordRuntimeState.status = "Escucha de activación detenida."
 
-        runCatching { audioRecord?.stop() }
-        runCatching { audioRecord?.release() }
+        val recorderToStop = audioRecord
         audioRecord = null
+        runCatching { recorderToStop?.stop() }
 
         runCatching { recognizer?.cancel() }
         runCatching { recognizer?.destroy() }

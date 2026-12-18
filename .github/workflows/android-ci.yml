@@ -38,10 +38,10 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Generate Spanish Jarvis wake-word tokens
+      - name: Verify Spanish Jarvis wake-word tokens
         run: |
           python3 -m pip install --disable-pip-version-check sentencepiece==0.2.1
-          python3 scripts/generate_wake_word_keywords.py
+          python3 scripts/generate_wake_word_keywords.py --check
           grep -q "@jarvis" app/src/main/assets/jarvis_wake/keywords.txt
 
       - name: Run unit tests and build debug APK

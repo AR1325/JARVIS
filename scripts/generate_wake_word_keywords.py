@@ -20,6 +20,11 @@ def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output", default="app/src/main/assets/jarvis_wake/keywords.txt")
     parser.add_argument("--cache", default=".cache/jarvis-wake/bpe.model")
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="Verify the committed asset instead of overwriting it.",
+    )
     args = parser.parse_args()
 
     from sentencepiece import SentencePieceProcessor
@@ -46,11 +51,22 @@ def main() -> int:
 
     line = f" | {' '.join(pieces)} @jarvis\n"
     output = Path(args.output)
-    output.parent.mkdir(parents=True, exist_ok=True)
-    output.write_text(line, encoding="utf-8")
-
-    print(f"Generated wake-word phrase: {line.strip()}")
-    print(f"Output: {output}")
+    if args.check:
+        if not output.is_file():
+            raise RuntimeError(f"Committed wake-word asset is missing: {output}")
+        current = output.read_text(encoding="utf-8")
+        if current != line:
+            raise RuntimeError(
+                "Committed wake-word asset does not match the pinned BPE tokenizer. "
+                f"Expected {line.strip()!r}, got {current.strip()!r}."
+            )
+        print(f"Verified wake-word phrase: {line.strip()}")
+        print(f"Asset: {output}")
+    else:
+        output.parent.mkdir(parents=True, exist_ok=True)
+        output.write_text(line, encoding="utf-8")
+        print(f"Generated wake-word phrase: {line.strip()}")
+        print(f"Output: {output}")
     return 0
 
 

@@ -47,21 +47,24 @@ El teléfono objetivo es Android 17. Esta alpha utiliza APIs compatibles con el 
 
 **Conversación:** Qwen3 0.6B INT4, aproximadamente 328 MiB, descargado bajo demanda desde una revisión fijada de Hugging Face y ejecutado por LiteRT-LM en CPU. No se empaqueta en el APK.
 
-**Wake word:** Spanish Zipformer KWS de aproximadamente 3.3M parámetros, FP32, ejecutado mediante Sherpa-ONNX a 16 kHz mono. El vocabulario BPE de «jarvis» se genera durante CI desde un bpe.model fijado y validado por SHA-256. Los pesos se descargan a almacenamiento privado de la app.
+**Wake word:** Spanish Zipformer KWS de aproximadamente 3.3M parámetros, FP32, ejecutado mediante Sherpa-ONNX a 16 kHz mono. El vocabulario BPE de «jarvis» se guarda como recurso versionado de la app y CI lo compara con un bpe.model fijado y validado por SHA-256. Los pesos se descargan a almacenamiento privado de la app.
 
 Las primeras descargas requieren internet. Después, el motor conversacional y el detector KWS funcionan localmente. El reconocedor posterior usa el modelo offline que haya instalado Android.
 
 ## Build
 
-Requisitos: JDK 17 o 21, Android SDK Platform 35 y Build Tools 35.0.0, Python 3 y sentencepiece 0.2.1.
+Requisitos: JDK 17 o 21, Android SDK Platform 35 y Build Tools 35.0.0.
 
-Comandos:
+Build normal:
+
+    ./gradlew --no-daemon testDebugUnitTest assembleDebug
+
+Solo cuando cambies o regeneres la palabra de activación necesitas Python 3 y sentencepiece 0.2.1:
 
     python3 -m pip install sentencepiece==0.2.1
     python3 scripts/generate_wake_word_keywords.py
-    ./gradlew --no-daemon testDebugUnitTest assembleDebug
 
-El APK de depuración se genera en app/build/outputs/apk/debug/app-debug.apk. GitHub Actions genera el vocabulario BPE, ejecuta tests y publica el APK como artefacto al completar correctamente la compilación.
+El recurso BPE ya está incluido en el repositorio, así que un build normal no depende de ejecutar Python. GitHub Actions valida que el archivo versionado coincida con el tokenizador BPE fijado, ejecuta los tests y publica el APK de depuración en cada build correcto.
 
 ## Rama activa
 

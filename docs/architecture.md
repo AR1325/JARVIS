@@ -31,8 +31,12 @@ La escucha continua es un prototipo. No se inicia oculta, no se reactiva por sí
 
 ### Inteligencia local
 
-- Runtime: LiteRT-LM Android 0.18.0.
-- Modelo candidato inicial: Qwen3 0.6B INT4, CPU.
+- Runtime: LiteRT-LM Android 0.21.0.
+- Selector local: Gemma 4 E2B-it como modelo principal y Qwen3 0.6B INT4 como alternativa ligera.
+- Se carga un único Engine a la vez; al cambiar de variante se cierra el anterior antes de crear el nuevo.
+- El bundle Gemma se descarga bajo demanda y se valida por SHA-256 antes de renombrarlo al archivo final.
+- Modelo principal: Gemma 4 E2B-it, bundle LiteRT-LM para CPU/GPU; inicio en CPU.
+- Modelo alternativo: Qwen3 0.6B INT4, CPU.
 - El archivo se descarga a filesDir/models/jarvis, no se empaqueta en el APK.
 - La descarga usa una revisión fija de Hugging Face, archivo temporal, comprobación de tamaño y renombrado final.
 - El runtime mantiene un Engine y una Conversation serializados con Mutex.

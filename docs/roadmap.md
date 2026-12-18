@@ -20,8 +20,9 @@
 - [x] Aislar Sherpa-ONNX en proceso Android separado y mostrar diagnósticos del cierre.
 - [x] Persistir diagnóstico entre reinicios y distinguir salida del proceso principal y del servicio de voz.
 - [x] Respuestas deterministas para saludos y consulta de capacidades; prompt español reforzado para Qwen.
+- [x] Selector Gemma 4 E2B-it / Qwen3 0.6B, descarga verificada de Gemma y liberación del motor anterior antes de cambiar.
 - [ ] Probar MediaSession con SimpMusic y reproductores secundarios.
-- [ ] Medir RAM, latencia, batería y térmicas del LLM en el A55.
+- [ ] Medir RAM, latencia, batería y térmicas de Gemma 4 E2B-it y Qwen3 en el A55.
 
 ## Alpha 0.3 — Validación de voz residente
 

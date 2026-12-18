@@ -97,3 +97,14 @@ La pantalla principal usa un hilo de chat y un cajón lateral para herramientas.
 - Qwen recibe instrucciones más estrictas de español natural, capacidades reales y estilo breve; se reduce la temperatura.
 - Saludos y preguntas básicas sobre capacidades se responden determinísticamente para evitar errores de fluidez del modelo pequeño.
 - El modelo no recibe nuevas herramientas ni permisos.
+
+
+## Alpha 0.4.0-alpha08 · modelos locales
+
+- Gemma 4 E2B-it es el modelo principal seleccionado por defecto.
+- Qwen3 0.6B INT4 se conserva como opción ligera y su descarga existente se reutiliza.
+- El usuario elige el modelo desde Herramientas; Gemma se descarga solo bajo demanda.
+- Se valida el SHA-256 de Gemma antes de aceptar el archivo final.
+- Solo se mantiene un motor LiteRT-LM cargado a la vez.
+- LiteRT-LM Android actualizado a 0.21.0. Ambos modelos se inician en CPU para la primera validación del A55.
+- Gemma E2B tiene un requisito recomendado de 8 GB de memoria de dispositivo; el A55 está en el umbral mínimo y requiere pruebas físicas de memoria y temperatura.

@@ -82,6 +82,6 @@ Shizuku es opcional y no sustituye los permisos de micrófono, no mantiene JARVI
 
 - AGP 9.5.0; Gradle 9.6.0.
 - Kotlin Compose plugin 2.5.0.
-- Compose BOM 2026.12.00.
-- compileSdk API 37 minor 2; targetSdk 36; minSdk26.
-- Dependencias locales de modelo no se incluyen en el APK.
+- Compose BOM 2024.12.01.
+- compileSdk API 35; targetSdk 35; minSdk 26.
+- Dependencias del modelo no se incluyen en el APK.

@@ -487,6 +487,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestVoiceInput() {
+        refreshWakeWordStateFromSystem()
+        if (isWakeWordEnabled) {
+            voiceStatus = "La escucha continua ya está usando el micrófono. Detén «Jarvis» antes de iniciar otra escucha."
+            feedback = voiceStatus
+            return
+        }
         if (!speechInput.isAvailable()) {
             voiceStatus = "No hay un reconocedor de voz local disponible. JARVIS no recurrirá a la nube."
             return
@@ -604,6 +610,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startWakeWordService() {
+        if (isListening) cancelVoiceInput()
         if (!wakeWordRepository.isDownloaded()) {
             feedback = "El detector de activación no está descargado."
             return

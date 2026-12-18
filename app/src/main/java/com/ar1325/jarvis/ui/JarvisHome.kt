@@ -306,6 +306,12 @@ fun JarvisHome(
                 )
                 Text(shizukuDiagnostics, color = Color.White, fontSize = 11.sp, lineHeight = 16.sp)
                 Text(
+                    "Con el UserService conectado, prueba «activa el Wi-Fi» o «desactiva el Wi-Fi». Solo se aceptan esas dos operaciones; no se ejecuta texto de shell libre.",
+                    color = Muted,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp
+                )
+                Text(
                     "Shizuku es opcional. Las habilidades Android normales siguen funcionando sin él.",
                     color = Muted,
                     fontSize = 12.sp,

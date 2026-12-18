@@ -538,8 +538,36 @@ class MainActivity : ComponentActivity() {
             AssistantCommand.PreviousTrack -> showSkillResult(mediaPlaybackSkill.execute(MediaAction.PREVIOUS))
             AssistantCommand.VolumeUp -> showSkillResult(volumeSkill.raise())
             AssistantCommand.VolumeDown -> showSkillResult(volumeSkill.lower())
+            AssistantCommand.EnableWifi -> executeWifiCommand(enabled = true)
+            AssistantCommand.DisableWifi -> executeWifiCommand(enabled = false)
             is AssistantCommand.OpenApp -> showSkillResult(appLaunchSkill.execute(command.appName))
             is AssistantCommand.Unknown -> askLocalModel(rawCommand)
+        }
+    }
+
+    private fun executeWifiCommand(enabled: Boolean) {
+        val remote = remoteShizukuService
+        if (ShizukuGateway.state() != ShizukuState.READY ||
+            !isShizukuServiceConnected ||
+            remote == null
+        ) {
+            feedback = "Para cambiar el Wi-Fi, inicia Shizuku, autoriza JARVIS y conecta el UserService."
+            return
+        }
+
+        val actionLabel = if (enabled) "activar" else "desactivar"
+        feedback = "Solicitando a Shizuku $actionLabel el Wi-Fi…"
+        activityScope.launch {
+            val result = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                runCatching { remote.setWifiEnabled(enabled) }
+                    .getOrElse {
+                        "La operación de Wi-Fi falló: ${it.message ?: "Shizuku se desconectó"}."
+                    }
+            }
+            if (!isDestroyed) {
+                feedback = result
+                speechOutput.speak(result)
+            }
         }
     }
 

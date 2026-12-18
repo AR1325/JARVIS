@@ -8,4 +8,5 @@ interface IJarvisUserService {
     void destroy() = 16777114;
     void exit() = 1;
     String getRuntimeInfo() = 2;
+    String setWifiEnabled(boolean enabled) = 3;
 }

@@ -10,6 +10,8 @@ sealed interface AssistantCommand {
     data object PreviousTrack : AssistantCommand
     data object VolumeUp : AssistantCommand
     data object VolumeDown : AssistantCommand
+    data object EnableWifi : AssistantCommand
+    data object DisableWifi : AssistantCommand
     data class OpenApp(val appName: String) : AssistantCommand
     data class Unknown(val originalText: String) : AssistantCommand
 }
@@ -80,6 +82,18 @@ object CommandRouter {
         "disminuye el volumen"
     )
 
+    private val enableWifiPhrases = setOf(
+        "activa wifi", "activa el wifi", "activa wi-fi", "activa el wi-fi",
+        "enciende wifi", "enciende el wifi", "enciende wi-fi", "enciende el wi-fi",
+        "prende wifi", "prende el wifi", "prende wi-fi", "prende el wi-fi"
+    )
+
+    private val disableWifiPhrases = setOf(
+        "desactiva wifi", "desactiva el wifi", "desactiva wi-fi", "desactiva el wi-fi",
+        "apaga wifi", "apaga el wifi", "apaga wi-fi", "apaga el wi-fi",
+        "desconecta wifi", "desconecta el wifi"
+    )
+
     fun route(input: String): AssistantCommand {
         val command = normalize(input).removePrefix("jarvis ").trim()
 
@@ -90,6 +104,8 @@ object CommandRouter {
             command in previousPhrases -> AssistantCommand.PreviousTrack
             command in volumeUpPhrases -> AssistantCommand.VolumeUp
             command in volumeDownPhrases -> AssistantCommand.VolumeDown
+            command in enableWifiPhrases -> AssistantCommand.EnableWifi
+            command in disableWifiPhrases -> AssistantCommand.DisableWifi
             command.startsWith("abre la app ") ->
                 openApp(command.removePrefix("abre la app "))
             command.startsWith("abre aplicacion ") ->

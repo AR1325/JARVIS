@@ -47,6 +47,22 @@ class CommandRouterTest {
     }
 
     @Test
+    fun wifiCommandsAreExplicitlyAllowlisted() {
+        assertEquals(AssistantCommand.EnableWifi, CommandRouter.route("Jarvis, activa el Wi-Fi"))
+        assertEquals(AssistantCommand.EnableWifi, CommandRouter.route("enciende el wifi"))
+        assertEquals(AssistantCommand.DisableWifi, CommandRouter.route("desactiva el Wi-Fi"))
+        assertEquals(AssistantCommand.DisableWifi, CommandRouter.route("apaga el wifi"))
+    }
+
+    @Test
+    fun similarButUnapprovedSystemCommandsStayUnknown() {
+        assertEquals(
+            AssistantCommand.Unknown("activa los datos móviles"),
+            CommandRouter.route("activa los datos móviles")
+        )
+    }
+
+    @Test
     fun unsupportedCommandStaysUnknown() {
         assertEquals(
             AssistantCommand.Unknown("apaga el teléfono"),

@@ -373,6 +373,10 @@ class JarvisWakeWordService : Service() {
             AssistantCommand.PreviousTrack -> mediaPlaybackSkill.execute(MediaAction.PREVIOUS)
             AssistantCommand.VolumeUp -> volumeSkill.raise()
             AssistantCommand.VolumeDown -> volumeSkill.lower()
+            AssistantCommand.EnableWifi, AssistantCommand.DisableWifi -> SkillResult(
+                false,
+                "Para cambiar el Wi-Fi necesito Shizuku conectado desde la pantalla de JARVIS."
+            )
             is AssistantCommand.OpenApp -> appLaunchSkill.execute(command.appName)
             is AssistantCommand.Unknown -> SkillResult(
                 false,

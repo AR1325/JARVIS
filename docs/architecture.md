@@ -43,6 +43,7 @@ La escucha continua es un prototipo. No se inicia oculta, no se reactiva por sí
 - MediaPlaybackSkill: Play/Pause/Next/Previous en una sesión multimedia activa; si no hay sesión, puede abrir el reproductor configurado y deja claro que la música aún no ha empezado.
 - AudioVolumeSkill: subir y bajar volumen multimedia.
 - AppLaunchSkill: abrir una app a partir de su etiqueta visible.
+- Shizuku Wi-Fi: dos operaciones AIDL tipadas para activar/desactivar Wi-Fi mediante un comando Android fijo; exige UID shell/root y nunca acepta texto arbitrario.
 - CommandRouter: normaliza español, mayúsculas, puntuación y tildes.
 
 ### Multimedia
@@ -60,7 +61,7 @@ Orden recomendado:
 3. Shizuku para capacidades con identidad ADB.
 4. AccessibilityService solo cuando no exista API mejor y el usuario lo habilite expresamente.
 
-Shizuku es opcional y no sustituye los permisos de micrófono, no mantiene JARVIS vivo por sí solo y no proporciona root cuando se inicia por depuración inalámbrica. El UserService inicial usa Binder/AIDL con métodos explícitos y solo consulta identidad/versión; no expone ejecución shell arbitraria.
+Shizuku es opcional y no sustituye los permisos de micrófono, no mantiene JARVIS vivo por sí solo y no proporciona root cuando se inicia por depuración inalámbrica. El UserService usa Binder/AIDL con métodos explícitos: diagnóstico y dos acciones de Wi-Fi seleccionadas por booleano. Valida UID shell/root y no expone ejecución shell arbitraria. Su respuesta confirma que Android aceptó la solicitud, no el estado final del radio.
 
 ## Seguridad y permisos
 
@@ -82,6 +83,7 @@ Shizuku es opcional y no sustituye los permisos de micrófono, no mantiene JARVI
 - Rendimiento, memoria, temperatura y TTFT del Qwen3 en CPU.
 - Sesiones multimedia de SimpMusic y reproductores secundarios.
 - Estado/recuperación del UserService Shizuku en Android 17 / One UI 9.
+- Compatibilidad real de activar/desactivar Wi-Fi con shell en el Galaxy A55.
 
 ## Toolchain
 

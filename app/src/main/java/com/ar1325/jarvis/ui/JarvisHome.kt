@@ -306,7 +306,7 @@ fun JarvisHome(
                 )
                 Text(shizukuDiagnostics, color = Color.White, fontSize = 11.sp, lineHeight = 16.sp)
                 Text(
-                    "Con el UserService conectado, prueba «activa el Wi-Fi» o «desactiva el Wi-Fi». Solo se aceptan esas dos operaciones; no se ejecuta texto de shell libre.",
+                    "Con el UserService conectado, prueba «activa el Wi-Fi» o «desactiva el Wi-Fi» desde este campo o pulsar-para-hablar. Solo se aceptan esas dos operaciones; la escucha continua aún no las ejecuta y no se admite texto de shell libre.",
                     color = Muted,
                     fontSize = 12.sp,
                     lineHeight = 18.sp

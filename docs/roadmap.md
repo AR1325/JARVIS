@@ -15,8 +15,8 @@
 - [x] Descarga local y runtime CPU de Qwen3 0.6B INT4 (integración inicial).
 - [x] UserService Binder/AIDL de diagnóstico para Shizuku.
 - [x] Prototipo de servicio KWS local iniciado por el usuario, con notificación visible.
-- [x] Generación del vocabulario BPE «jarvis» durante CI.
-- [ ] CI de la nueva integración KWS y APK alpha03.
+- [x] Recurso BPE «jarvis» versionado y validado contra el tokenizador fijado en CI.
+- [x] CI y APK alpha03 con servicio KWS y controles de activación.
 - [ ] Probar MediaSession con SimpMusic y reproductores secundarios.
 - [ ] Medir RAM, latencia, batería y térmicas del LLM en el A55.
 
@@ -42,7 +42,8 @@
 
 - [x] Shizuku binder lifecycle y recuperación de estado.
 - [x] UserService remoto de diagnóstico con métodos AIDL tipados.
-- [ ] Primeras operaciones ADB allowlisted.
+- [x] Primera operación ADB allowlisted: activar/desactivar Wi-Fi con AIDL tipado y argumentos fijos.
+- [ ] Validar la operación Wi-Fi en el Galaxy A55 / One UI.
 - [ ] Rutinas y acciones encadenadas.
 - [ ] AccessibilityService solo para flujos sin APIs públicas.
 

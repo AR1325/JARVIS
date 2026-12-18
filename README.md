@@ -30,7 +30,7 @@ El teléfono objetivo es Android 17. Esta alpha utiliza APIs compatibles con el 
 - Reconocimiento de voz pulsar-para-hablar mediante el reconocedor local de Android, cuando está disponible.
 - Síntesis de voz con una voz española instalada que no requiera red.
 - Registro como asistente Android mediante VoiceInteractionService.
-- Estado, permiso y UserService Binder tipado para Shizuku. El UserService actual solo hace un diagnóstico de identidad, no modifica ajustes del sistema.
+- Estado, permiso y UserService Binder tipado para Shizuku. Incluye operaciones allowlisted para activar/desactivar Wi-Fi mediante un booleano; no acepta comandos libres.
 - Descarga opcional y carga CPU de Qwen3 0.6B INT4 mediante LiteRT-LM.
 - Prototipo de palabra de activación «Jarvis» con Sherpa-ONNX, reconocimiento local de la orden y servicio de micrófono en primer plano con notificación visible.
 
@@ -41,7 +41,7 @@ El teléfono objetivo es Android 17. Esta alpha utiliza APIs compatibles con el 
 - La calidad del wake word, el consumo de batería, los falsos positivos y la continuidad con pantalla apagada todavía deben medirse en el Galaxy A55. La evaluación publicada del modelo KWS es pequeña, no una garantía para el acento panameño.
 - El servicio puede verse afectado por permisos, Doze, ahorro de batería, restricciones de micrófono de Android 17 y políticas de One UI.
 - El modelo local ofrece conversación. Todavía no recibe autorización para ejecutar herramientas; las acciones del teléfono pasan por el router y las habilidades deterministas.
-- Shizuku está conectado mediante un UserService de diagnóstico; las habilidades privilegiadas que modifiquen el sistema aún no están habilitadas.
+- La operación Wi-Fi vía Shizuku solo está disponible desde el campo de órdenes o pulsar-para-hablar mientras el UserService esté conectado. La escucha continua todavía no ejecuta esta habilidad. Su compatibilidad debe validarse en el A55.
 
 ## Modelos locales
 

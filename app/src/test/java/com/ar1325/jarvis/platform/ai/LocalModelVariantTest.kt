@@ -12,7 +12,7 @@ class LocalModelVariantTest {
         val model = LocalModelVariant.GEMMA_4_E2B
         assertEquals("gemma-4-e2b-it", model.id)
         assertEquals("gemma-4-E2B-it.litertlm", model.fileName)
-        assertTrue(model.downloadUrl.contains("litert-community/gemma-4-E2B-it-litert-lm"))
+        assertTrue(model.downloadUrl.contains("ee5aff3ceb300961612fa38b314dd4ff8dfabea0"))
         assertEquals(64, model.expectedSha256?.length)
         assertTrue(model.minimumFileSize >= 2_400_000_000L)
     }

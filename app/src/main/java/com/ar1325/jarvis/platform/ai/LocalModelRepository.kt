@@ -28,7 +28,7 @@ enum class LocalModelVariant(
         displayName = "Gemma 4 E2B-it",
         shortLabel = "Gemma 4 E2B · principal",
         fileName = "gemma-4-E2B-it.litertlm",
-        downloadUrl = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm",
+        downloadUrl = "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/ee5aff3ceb300961612fa38b314dd4ff8dfabea0/gemma-4-E2B-it.litertlm",
         approximateSize = "2.48 GB",
         minimumFileSize = 2_400_000_000L,
         expectedSha256 = "3bbd6af6e175fec302cf1a0ebbbf13a0dd15a446215e20abec980042d9f27415"

@@ -448,23 +448,18 @@ class MainActivity : ComponentActivity() {
         ) {
             return null
         }
+
         return runCatching {
-            val exits = getSystemService(ActivityManager::class.java)
+            getSystemService(ActivityManager::class.java)
                 ?.getHistoricalProcessExitReasons(packageName, 0, 24)
                 .orEmpty()
+                .asSequence()
                 .filter { exit ->
-                    (exit.processName == packageName || exit.processName == "$packageName:wakeword") &&
+                    (exit.processName == packageName ||
+                        exit.processName == "$packageName:wakeword") &&
                         exit.timestamp >= wakeWordServiceLaunchTimeMs
                 }
-
-            val mainProcessExit = exits
-                .filter { it.processName == packageName }
                 .maxByOrNull { it.timestamp }
-            val wakeWordProcessExit = exits
-                .filter { it.processName == "$packageName:wakeword" }
-                .maxByOrNull { it.timestamp }
-
-            mainProcessExit ?: wakeWordProcessExit
         }.getOrNull()
     }
 
@@ -765,15 +760,22 @@ class MainActivity : ComponentActivity() {
             wakeWordServiceLaunchTimeMs = System.currentTimeMillis()
             wakeWordLastReportedExitTimestamp = 0L
             wakeWordStatus = "Android está iniciando el servicio y preparando Sherpa-ONNX…"
-            wakeWordDiagnosticsPrefs.edit()
+            val attemptStateSaved = wakeWordDiagnosticsPrefs.edit()
                 .putLong("attempt_started_ms", wakeWordServiceLaunchTimeMs)
                 .putLong("reported_exit_timestamp", 0L)
                 .putBoolean("attempt_pending", true)
                 .putBoolean("exit_reported", false)
                 .putString("last_status", wakeWordStatus)
-                .apply()
+                .commit()
+            if (!attemptStateSaved) {
+                wakeWordStatus = "No pude guardar el registro de diagnóstico antes de iniciar el servicio."
+            }
             ContextCompat.startForegroundService(this, serviceIntent)
-            feedback = "JARVIS está preparando la detección de «Jarvis»."
+            feedback = if (attemptStateSaved) {
+                "JARVIS está preparando la detección de «Jarvis»."
+            } else {
+                wakeWordStatus
+            }
         } catch (exception: RuntimeException) {
             isWakeWordEnabled = false
             wakeWordAttemptPending = false

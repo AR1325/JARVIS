@@ -80,6 +80,7 @@ class JarvisWakeWordService : Service() {
     @Volatile private var audioRecord: AudioRecord? = null
     private var spottingThread: Thread? = null
     private var recognizer: SpeechRecognizer? = null
+    private var recognitionGeneration = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -271,28 +272,15 @@ class JarvisWakeWordService : Service() {
                     AUDIO_FORMAT
                 )
                 if (minimumBuffer <= 0) {
-                    throw IllegalStateException("Android no pudo calcular el buffer de micrófono.")
+                    throw IllegalStateException(
+                        "Android no pudo calcular el buffer de micrófono (código $minimumBuffer)."
+                    )
                 }
 
-                recorder = AudioRecord(
-                    MediaRecorder.AudioSource.VOICE_RECOGNITION,
-                    SAMPLE_RATE,
-                    CHANNEL_CONFIG,
-                    AUDIO_FORMAT,
-                    maxOf(minimumBuffer * 2, SAMPLE_RATE / 5 * 2)
-                )
-
-                if (recorder.state != AudioRecord.STATE_INITIALIZED) {
-                    throw IllegalStateException("AudioRecord no pudo inicializar el micrófono.")
-                }
-
+                val bufferSize = maxOf(minimumBuffer * 2, SAMPLE_RATE / 5 * 2)
+                recorder = createStartedAudioRecord(bufferSize)
                 audioRecord = recorder
                 if (isDestroyed || !isSpotting) return@thread
-                stage = "activar la captura del micrófono"
-                recorder.startRecording()
-                if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
-                    throw IllegalStateException("Android no confirmó el inicio de la captura de audio.")
-                }
                 WakeWordRuntimeState.isRunning = true
                 WakeWordRuntimeState.status = "Escuchando «Jarvis» sin conexión."
                 mainHandler.post { updateNotification(WakeWordRuntimeState.status) }
@@ -359,6 +347,53 @@ class JarvisWakeWordService : Service() {
         }
     }
 
+    private fun createStartedAudioRecord(bufferSize: Int): AudioRecord {
+        val sources = listOf(
+            MediaRecorder.AudioSource.VOICE_RECOGNITION,
+            MediaRecorder.AudioSource.MIC
+        )
+        var lastFailure = "Android no dio detalles."
+
+        for (source in sources) {
+            val candidate = try {
+                AudioRecord(
+                    source,
+                    SAMPLE_RATE,
+                    CHANNEL_CONFIG,
+                    AUDIO_FORMAT,
+                    bufferSize
+                )
+            } catch (exception: RuntimeException) {
+                lastFailure = exception.message ?: exception.javaClass.simpleName
+                continue
+            }
+
+            if (candidate.state != AudioRecord.STATE_INITIALIZED) {
+                lastFailure = "AudioRecord no pudo inicializar la fuente $source."
+                runCatching { candidate.release() }
+                continue
+            }
+
+            try {
+                candidate.startRecording()
+                if (candidate.recordingState == AudioRecord.RECORDSTATE_RECORDING) {
+                    Log.i(TAG, "Captura de audio iniciada con la fuente $source.")
+                    return candidate
+                }
+                lastFailure = "Android no confirmó la captura con la fuente $source."
+            } catch (exception: RuntimeException) {
+                lastFailure = exception.message ?: exception.javaClass.simpleName
+            }
+
+            runCatching { candidate.stop() }
+            runCatching { candidate.release() }
+        }
+
+        throw IllegalStateException(
+            "No pude iniciar el micrófono con VOICE_RECOGNITION ni MIC. $lastFailure"
+        )
+    }
+
     private fun onWakeWordDetected() {
         if (isDestroyed || isWaitingForCommand) return
         isWaitingForCommand = true
@@ -368,72 +403,118 @@ class JarvisWakeWordService : Service() {
     }
 
     private fun startCommandRecognition() {
+        val generation = ++recognitionGeneration
+
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
             !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
         ) {
-            speechOutput.speak("No hay reconocimiento de voz local disponible.")
+            val message = "No hay reconocimiento de voz local disponible."
+            WakeWordRuntimeState.status = message
+            updateNotification(message)
+            speechOutput.speak(message)
             isWaitingForCommand = false
-            mainHandler.postDelayed({ startKeywordSpotting() }, 2_000L)
+            mainHandler.postDelayed({
+                if (!isDestroyed && generation == recognitionGeneration) {
+                    startKeywordSpotting()
+                }
+            }, 2_000L)
             return
         }
 
         try {
-            recognizer?.destroy()
-            recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this).apply {
-                setRecognitionListener(object : RecognitionListener {
-                    override fun onReadyForSpeech(params: android.os.Bundle?) {
-                        WakeWordRuntimeState.status = "Escuchando tu orden…"
-                        updateNotification(WakeWordRuntimeState.status)
-                    }
-
-                    override fun onBeginningOfSpeech() = Unit
-                    override fun onRmsChanged(rmsdB: Float) = Unit
-                    override fun onBufferReceived(buffer: ByteArray?) = Unit
-                    override fun onEndOfSpeech() = Unit
-
-                    override fun onError(error: Int) {
-                        finishCommandRecognition()
-                        speechOutput.speak("No pude entenderte. Vuelve a decir Jarvis.")
-                        resumeWakeWordAfterResponse()
-                    }
-
-                    override fun onResults(results: android.os.Bundle?) {
-                        val command = results
-                            ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
-                            ?.firstOrNull()
-
-                        finishCommandRecognition()
-                        if (command.isNullOrBlank()) {
-                            speechOutput.speak("No entendí la orden.")
-                        } else {
-                            executeRecognizedCommand(command)
-                        }
-                        resumeWakeWordAfterResponse()
-                    }
-
-                    override fun onPartialResults(partialResults: android.os.Bundle?) = Unit
-                    override fun onEvent(eventType: Int, params: android.os.Bundle?) = Unit
-                })
-
-                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-ES")
-                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "es-ES")
-                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
-                    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+            val activeRecognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this)
+            recognizer = activeRecognizer
+            activeRecognizer.setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(params: android.os.Bundle?) {
+                    if (isDestroyed || generation != recognitionGeneration) return
+                    WakeWordRuntimeState.status = "Escuchando tu orden…"
+                    updateNotification(WakeWordRuntimeState.status)
                 }
-                startListening(intent)
+
+                override fun onBeginningOfSpeech() = Unit
+                override fun onRmsChanged(rmsdB: Float) = Unit
+                override fun onBufferReceived(buffer: ByteArray?) = Unit
+                override fun onEndOfSpeech() = Unit
+
+                override fun onError(error: Int) {
+                    if (isDestroyed || generation != recognitionGeneration) return
+                    finishCommandRecognition(generation)
+                    val message = recognitionFailureMessage(error)
+                    WakeWordRuntimeState.status = message
+                    updateNotification(message)
+                    speechOutput.speak(message)
+                    resumeWakeWordAfterResponse()
+                }
+
+                override fun onResults(results: android.os.Bundle?) {
+                    if (isDestroyed || generation != recognitionGeneration) return
+                    val command = results
+                        ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                        ?.firstOrNull()
+
+                    finishCommandRecognition(generation)
+                    if (command.isNullOrBlank()) {
+                        val message = "No entendí la orden."
+                        WakeWordRuntimeState.status = message
+                        updateNotification(message)
+                        speechOutput.speak(message)
+                    } else {
+                        executeRecognizedCommand(command)
+                    }
+                    resumeWakeWordAfterResponse()
+                }
+
+                override fun onPartialResults(partialResults: android.os.Bundle?) = Unit
+                override fun onEvent(eventType: Int, params: android.os.Bundle?) = Unit
+            })
+
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-ES")
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "es-ES")
+                putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
             }
+            activeRecognizer.startListening(intent)
         } catch (exception: RuntimeException) {
-            finishCommandRecognition()
+            finishCommandRecognition(generation)
+            val message =
+                "No pude iniciar el reconocimiento de voz local: ${exception.message ?: exception.javaClass.simpleName}."
+            WakeWordRuntimeState.status = message
+            updateNotification(message)
             speechOutput.speak("No pude iniciar el reconocimiento de voz local.")
             resumeWakeWordAfterResponse()
         }
     }
 
-    private fun finishCommandRecognition() {
-        runCatching { recognizer?.destroy() }
+    private fun recognitionFailureMessage(error: Int): String = when (error) {
+        SpeechRecognizer.ERROR_AUDIO ->
+            "El reconocedor no pudo capturar el audio."
+        SpeechRecognizer.ERROR_CLIENT ->
+            "Android interrumpió el reconocedor de voz."
+        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
+            "Android indicó que falta el permiso del micrófono."
+        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
+            "El servicio de reconocimiento no completó la operación. JARVIS no usará reconocimiento en la nube."
+        SpeechRecognizer.ERROR_NO_MATCH ->
+            "No reconocí ninguna instrucción. Vuelve a decir «Jarvis»."
+        SpeechRecognizer.ERROR_RECOGNIZER_BUSY ->
+            "El reconocedor de Android ya estaba ocupado."
+        SpeechRecognizer.ERROR_SERVER ->
+            "El servicio de reconocimiento devolvió un error."
+        SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
+            "No detecté una orden después de «Jarvis»."
+        else ->
+            "Error del reconocedor de voz (código $error)."
+    }
+
+    private fun finishCommandRecognition(expectedGeneration: Long? = null) {
+        if (expectedGeneration != null && expectedGeneration != recognitionGeneration) return
+        recognitionGeneration += 1L
+        val activeRecognizer = recognizer
         recognizer = null
+        runCatching { activeRecognizer?.cancel() }
+        runCatching { activeRecognizer?.destroy() }
         isWaitingForCommand = false
     }
 
@@ -507,13 +588,28 @@ class JarvisWakeWordService : Service() {
         audioRecord = null
         runCatching { recorderToStop?.stop() }
 
+        recognitionGeneration += 1L
         runCatching { recognizer?.cancel() }
         runCatching { recognizer?.destroy() }
         recognizer = null
+        isWaitingForCommand = false
+
+        val worker = spottingThread
+        worker?.interrupt()
+        if (worker != null && worker !== Thread.currentThread()) {
+            try {
+                worker.join(1_000L)
+                if (worker.isAlive) {
+                    Log.w(TAG, "El hilo de detección siguió activo después de 1 segundo de cierre.")
+                }
+            } catch (exception: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        }
+        spottingThread = null
 
         runCatching { speechOutput.release() }
 
-        spottingThread?.interrupt()
         mainHandler.removeCallbacksAndMessages(null)
         publishStatus()
         if (foregroundStarted) {

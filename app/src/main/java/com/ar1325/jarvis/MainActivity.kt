@@ -2,8 +2,11 @@ package com.ar1325.jarvis
 
 import android.Manifest
 import android.app.role.RoleManager
+import android.content.BroadcastReceiver
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -17,6 +20,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
 import com.ar1325.jarvis.core.commands.AssistantCommand
 import com.ar1325.jarvis.core.commands.CommandRouter
 import com.ar1325.jarvis.core.skills.AppLaunchSkill
@@ -33,6 +37,9 @@ import com.ar1325.jarvis.platform.shizuku.ShizukuGateway
 import com.ar1325.jarvis.platform.shizuku.ShizukuState
 import com.ar1325.jarvis.platform.voice.OfflineSpeechOutput
 import com.ar1325.jarvis.platform.voice.OnDeviceSpeechInput
+import com.ar1325.jarvis.platform.voice.JarvisWakeWordService
+import com.ar1325.jarvis.platform.voice.WakeWordModelRepository
+import com.ar1325.jarvis.platform.voice.WakeWordRuntimeState
 import com.ar1325.jarvis.ui.JarvisHome
 import com.ar1325.jarvis.ui.theme.JarvisTheme
 import kotlinx.coroutines.CoroutineScope
@@ -51,6 +58,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var speechOutput: OfflineSpeechOutput
     private lateinit var modelRepository: LocalModelRepository
     private lateinit var localAiEngine: LocalAiEngine
+    private lateinit var wakeWordRepository: WakeWordModelRepository
 
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var shizukuBindRequested = false
@@ -80,6 +88,12 @@ class MainActivity : ComponentActivity() {
     private var feedback by mutableStateOf("JARVIS está listo. Prueba «menea la chapa».")
     private var voiceStatus by mutableStateOf("El reconocimiento por voz se ejecuta solo si Android ofrece un motor local.")
     private var speechStatus by mutableStateOf("Comprobando voz offline…")
+    private var isPreparingWakeWordModel by mutableStateOf(false)
+    private var isWakeWordModelDownloaded by mutableStateOf(false)
+    private var wakeWordModelProgress by mutableStateOf(0)
+    private var wakeWordModelStatus by mutableStateOf("Detector de activación no descargado.")
+    private var isWakeWordEnabled by mutableStateOf(false)
+    private var wakeWordStatus by mutableStateOf("La escucha de activación está apagada.")
 
     private val microphonePermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -89,6 +103,25 @@ class MainActivity : ComponentActivity() {
                 isListening = false
             }
         }
+
+    private val wakeWordMicPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) startWakeWordService()
+            else {
+                isWakeWordEnabled = false
+                wakeWordStatus = "Permiso de micrófono denegado."
+                feedback = wakeWordStatus
+            }
+        }
+
+    private val wakeWordStatusReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != JarvisWakeWordService.ACTION_STATUS_CHANGED) return
+            isWakeWordEnabled = intent.getBooleanExtra(JarvisWakeWordService.EXTRA_RUNNING, false)
+            wakeWordStatus = intent.getStringExtra(JarvisWakeWordService.EXTRA_STATUS)
+                ?: wakeWordStatus
+        }
+    }
 
     private val assistantRoleLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -182,6 +215,17 @@ class MainActivity : ComponentActivity() {
 
         modelRepository = LocalModelRepository(this)
         localAiEngine = LocalAiEngine(this, modelRepository)
+        wakeWordRepository = WakeWordModelRepository(this)
+        isWakeWordModelDownloaded = wakeWordRepository.isDownloaded()
+        if (isWakeWordModelDownloaded) {
+            wakeWordModelStatus = "Detector local descargado y listo para activar."
+        }
+        ContextCompat.registerReceiver(
+            this,
+            wakeWordStatusReceiver,
+            IntentFilter(JarvisWakeWordService.ACTION_STATUS_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
         isModelDownloaded = modelRepository.isDownloaded()
         if (isModelDownloaded) {
             modelStatus = "Modelo descargado. Pulsa «Cargar modelo» para iniciar el motor CPU."
@@ -209,6 +253,12 @@ class MainActivity : ComponentActivity() {
                     voiceStatus = voiceStatus,
                     speechStatus = speechStatus,
                     isListening = isListening,
+                    isPreparingWakeWordModel = isPreparingWakeWordModel,
+                    isWakeWordModelDownloaded = isWakeWordModelDownloaded,
+                    wakeWordModelProgress = wakeWordModelProgress,
+                    wakeWordModelStatus = wakeWordModelStatus,
+                    isWakeWordEnabled = isWakeWordEnabled,
+                    wakeWordStatus = wakeWordStatus,
                     onOpenNotificationSettings = {
                         startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                     },
@@ -221,6 +271,8 @@ class MainActivity : ComponentActivity() {
                         voiceStatus = "Reconocimiento cancelado."
                     },
                     onPrepareLocalModel = ::prepareLocalModel,
+                    onPrepareWakeWordModel = ::prepareWakeWordModel,
+                    onToggleWakeWord = ::toggleWakeWord,
                     onRunCommand = ::runCommand
                 )
             }
@@ -230,6 +282,11 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (::mediaSessionGateway.isInitialized) refreshPermissionState()
+        if (::wakeWordRepository.isInitialized) {
+            isWakeWordEnabled = WakeWordRuntimeState.isRunning
+            wakeWordStatus = WakeWordRuntimeState.status
+            isWakeWordModelDownloaded = wakeWordRepository.isDownloaded()
+        }
     }
 
     override fun onDestroy() {
@@ -245,6 +302,7 @@ class MainActivity : ComponentActivity() {
         }
         remoteShizukuService = null
         isShizukuServiceConnected = false
+        runCatching { unregisterReceiver(wakeWordStatusReceiver) }
         Shizuku.removeBinderReceivedListener(shizukuBinderReceivedListener)
         Shizuku.removeBinderDeadListener(shizukuBinderDeadListener)
         Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
@@ -342,6 +400,78 @@ class MainActivity : ComponentActivity() {
             },
             onFinished = { runOnUiThread { isListening = false } }
         )
+    }
+
+    private fun prepareWakeWordModel() {
+        if (isPreparingWakeWordModel || isWakeWordModelDownloaded) return
+
+        activityScope.launch {
+            isPreparingWakeWordModel = true
+            try {
+                wakeWordModelStatus = "Descargando detector español de activación…"
+                wakeWordModelProgress = 0
+                wakeWordRepository.download { progress ->
+                    runOnUiThread {
+                        wakeWordModelProgress =
+                            (progress.completedFiles * 100) / progress.totalFiles
+                        wakeWordModelStatus =
+                            "Descargando ${progress.fileName} (${progress.completedFiles}/${progress.totalFiles})…"
+                    }
+                }
+                isWakeWordModelDownloaded = wakeWordRepository.isDownloaded()
+                wakeWordModelStatus = "Detector español descargado. Ya puedes activar «Jarvis»."
+                feedback = wakeWordModelStatus
+            } catch (exception: Exception) {
+                wakeWordModelStatus =
+                    "No pude descargar el detector: ${exception.message ?: "error desconocido"}."
+                feedback = wakeWordModelStatus
+            } finally {
+                isPreparingWakeWordModel = false
+            }
+        }
+    }
+
+    private fun toggleWakeWord() {
+        if (isWakeWordEnabled) {
+            stopService(Intent(this, JarvisWakeWordService::class.java))
+            isWakeWordEnabled = false
+            wakeWordStatus = "Deteniendo escucha…"
+            feedback = "JARVIS dejará de escuchar la palabra de activación."
+            return
+        }
+
+        if (!wakeWordRepository.isDownloaded()) {
+            feedback = "Primero descarga el detector español de activación."
+            return
+        }
+
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            wakeWordMicPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+
+        startWakeWordService()
+    }
+
+    private fun startWakeWordService() {
+        if (!wakeWordRepository.isDownloaded()) {
+            feedback = "El detector de activación no está descargado."
+            return
+        }
+
+        val serviceIntent = Intent(this, JarvisWakeWordService::class.java)
+            .setAction(JarvisWakeWordService.ACTION_START)
+
+        try {
+            ContextCompat.startForegroundService(this, serviceIntent)
+            isWakeWordEnabled = true
+            wakeWordStatus = "Iniciando servicio de escucha local…"
+            feedback = "JARVIS está preparando la detección de «Jarvis»."
+        } catch (exception: RuntimeException) {
+            isWakeWordEnabled = false
+            wakeWordStatus = "Android no permitió iniciar el micrófono: ${exception.message ?: "error del sistema"}."
+            feedback = wakeWordStatus
+        }
     }
 
     private fun prepareLocalModel() {

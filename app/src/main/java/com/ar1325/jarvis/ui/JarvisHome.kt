@@ -29,6 +29,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.OutlinedTextField
@@ -59,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ar1325.jarvis.platform.ai.LocalModelVariant
 import com.ar1325.jarvis.platform.shizuku.ShizukuState
 import kotlinx.coroutines.launch
 
@@ -77,6 +79,7 @@ fun JarvisHome(
     hasAssistantRole: Boolean,
     isShizukuServiceConnected: Boolean,
     shizukuDiagnostics: String,
+    selectedModel: LocalModelVariant,
     isModelDownloaded: Boolean,
     isModelLoaded: Boolean,
     isPreparingModel: Boolean,
@@ -98,6 +101,7 @@ fun JarvisHome(
     onStartVoiceInput: () -> Unit,
     onCancelVoiceInput: () -> Unit,
     onPrepareLocalModel: () -> Unit,
+    onSelectModel: (LocalModelVariant) -> Unit,
     onPrepareWakeWordModel: () -> Unit,
     onToggleWakeWord: () -> Unit,
     onResetConversation: () -> Unit,
@@ -162,6 +166,7 @@ fun JarvisHome(
                     hasAssistantRole = hasAssistantRole,
                     isShizukuServiceConnected = isShizukuServiceConnected,
                     shizukuDiagnostics = shizukuDiagnostics,
+                    selectedModel = selectedModel,
                     isModelDownloaded = isModelDownloaded,
                     isModelLoaded = isModelLoaded,
                     isPreparingModel = isPreparingModel,
@@ -190,6 +195,7 @@ fun JarvisHome(
                     onStartVoiceInput = onStartVoiceInput,
                     onCancelVoiceInput = onCancelVoiceInput,
                     onPrepareLocalModel = onPrepareLocalModel,
+                    onSelectModel = onSelectModel,
                     onPrepareWakeWordModel = onPrepareWakeWordModel,
                     onToggleWakeWord = onToggleWakeWord
                 )
@@ -478,6 +484,7 @@ private fun ToolDrawer(
     hasAssistantRole: Boolean,
     isShizukuServiceConnected: Boolean,
     shizukuDiagnostics: String,
+    selectedModel: LocalModelVariant,
     isModelDownloaded: Boolean,
     isModelLoaded: Boolean,
     isPreparingModel: Boolean,
@@ -500,6 +507,7 @@ private fun ToolDrawer(
     onStartVoiceInput: () -> Unit,
     onCancelVoiceInput: () -> Unit,
     onPrepareLocalModel: () -> Unit,
+    onSelectModel: (LocalModelVariant) -> Unit,
     onPrepareWakeWordModel: () -> Unit,
     onToggleWakeWord: () -> Unit
 ) {
@@ -526,8 +534,23 @@ private fun ToolDrawer(
             Text("＋  Nueva conversación", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
         DrawerSectionTitle("INTELIGENCIA LOCAL")
+        Text("ELIGE EL MODELO", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            FilterChip(
+                selected = selectedModel == LocalModelVariant.GEMMA_4_E2B,
+                onClick = { onSelectModel(LocalModelVariant.GEMMA_4_E2B) },
+                enabled = !isPreparingModel,
+                label = { Text("Gemma 4 E2B · principal", fontSize = 11.sp) }
+            )
+            FilterChip(
+                selected = selectedModel == LocalModelVariant.QWEN3_06B,
+                onClick = { onSelectModel(LocalModelVariant.QWEN3_06B) },
+                enabled = !isPreparingModel,
+                label = { Text("Qwen3 0.6B · ligero", fontSize = 11.sp) }
+            )
+        }
         ToolPanel(
-            "Qwen3 0.6B · INT4", modelStatus,
+            selectedModel.displayName, modelStatus,
             when { isModelLoaded -> "CARGADO"; isModelDownloaded -> "DESCARGADO"; isPreparingModel -> "DESCARGANDO"; else -> "NO INSTALADO" },
             when { isPreparingModel -> "PREPARANDO…"; isModelLoaded -> "MODELO LISTO"; isModelDownloaded -> "CARGAR MODELO"; else -> "DESCARGAR Y CARGAR" },
             enabled = !isPreparingModel && !isModelLoaded,

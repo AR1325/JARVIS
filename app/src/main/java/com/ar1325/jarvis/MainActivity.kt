@@ -34,6 +34,7 @@ import com.ar1325.jarvis.core.skills.MediaPlaybackSkill
 import com.ar1325.jarvis.core.skills.SkillResult
 import com.ar1325.jarvis.platform.ai.LocalAiEngine
 import com.ar1325.jarvis.platform.ai.LocalModelRepository
+import com.ar1325.jarvis.platform.ai.LocalModelVariant
 import com.ar1325.jarvis.platform.media.MediaAction
 import com.ar1325.jarvis.platform.media.MediaSessionGateway
 import com.ar1325.jarvis.platform.shizuku.IJarvisUserService
@@ -99,6 +100,8 @@ class MainActivity : ComponentActivity() {
     private var shizukuDiagnostics by mutableStateOf("El servicio privilegiado aún no está enlazado.")
     private var isListening by mutableStateOf(false)
     private var voiceRequestId = 0L
+    private var selectedModel by mutableStateOf(LocalModelVariant.GEMMA_4_E2B)
+    private val modelSettingsPrefs by lazy { getSharedPreferences("local_model_settings", MODE_PRIVATE) }
     private var isPreparingModel by mutableStateOf(false)
     private var isModelDownloaded by mutableStateOf(false)
     private var isModelLoaded by mutableStateOf(false)
@@ -272,7 +275,9 @@ class MainActivity : ComponentActivity() {
             runOnUiThread { speechStatus = status }
         }
 
-        modelRepository = LocalModelRepository(this)
+        selectedModel = LocalModelVariant.fromId(modelSettingsPrefs.getString("selected_model", null))
+            ?: LocalModelVariant.GEMMA_4_E2B
+        modelRepository = LocalModelRepository(this, selectedModel)
         localAiEngine = LocalAiEngine(this, modelRepository)
         wakeWordRepository = WakeWordModelRepository(this)
         isWakeWordModelDownloaded = wakeWordRepository.isDownloaded()
@@ -286,8 +291,10 @@ class MainActivity : ComponentActivity() {
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
         isModelDownloaded = modelRepository.isDownloaded()
-        if (isModelDownloaded) {
-            modelStatus = "Modelo descargado. Pulsa «Cargar modelo» para iniciar el motor CPU."
+        modelStatus = if (isModelDownloaded) {
+            "${selectedModel.displayName} descargado. Pulsa «Cargar modelo» para iniciar el motor CPU."
+        } else {
+            "${selectedModel.displayName} aún no está descargado (${selectedModel.approximateSize})."
         }
 
         Shizuku.addBinderReceivedListenerSticky(shizukuBinderReceivedListener)
@@ -303,6 +310,7 @@ class MainActivity : ComponentActivity() {
                     hasAssistantRole = hasAssistantRole,
                     isShizukuServiceConnected = isShizukuServiceConnected,
                     shizukuDiagnostics = shizukuDiagnostics,
+                    selectedModel = selectedModel,
                     isModelDownloaded = isModelDownloaded,
                     isModelLoaded = isModelLoaded,
                     isPreparingModel = isPreparingModel,
@@ -326,6 +334,7 @@ class MainActivity : ComponentActivity() {
                     onStartVoiceInput = ::requestVoiceInput,
                     onCancelVoiceInput = ::cancelVoiceInput,
                     onPrepareLocalModel = ::prepareLocalModel,
+                    onSelectModel = ::selectLocalModel,
                     onPrepareWakeWordModel = ::prepareWakeWordModel,
                     onToggleWakeWord = ::toggleWakeWord,
                     onResetConversation = ::startNewConversation,
@@ -776,6 +785,40 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun selectLocalModel(variant: LocalModelVariant) {
+        if (variant == selectedModel || isPreparingModel) return
+
+        localResponseJob?.cancel()
+        conversationResetJob?.cancel()
+        activityScope.launch {
+            isPreparingModel = true
+            modelStatus = "Liberando el modelo actual antes de cambiar…"
+            try {
+                if (::localAiEngine.isInitialized) {
+                    localAiEngine.unload()
+                }
+                isModelLoaded = false
+                selectedModel = variant
+                modelSettingsPrefs.edit().putString("selected_model", variant.id).apply()
+                modelRepository = LocalModelRepository(this@MainActivity, variant)
+                localAiEngine = LocalAiEngine(this@MainActivity, modelRepository)
+                isModelDownloaded = modelRepository.isDownloaded()
+                modelProgress = 0
+                modelStatus = if (isModelDownloaded) {
+                    "${variant.displayName} ya está descargado. Puedes cargarlo."
+                } else {
+                    "${variant.displayName} requiere una descarga de ${variant.approximateSize}."
+                }
+                feedback = "Modelo seleccionado: ${variant.displayName}."
+            } catch (exception: Exception) {
+                modelStatus = "No pude cambiar de modelo: ${exception.message ?: "error desconocido"}."
+                feedback = modelStatus
+            } finally {
+                isPreparingModel = false
+            }
+        }
+    }
+
     private fun prepareLocalModel() {
         if (isPreparingModel || isModelLoaded) return
 
@@ -783,28 +826,28 @@ class MainActivity : ComponentActivity() {
             isPreparingModel = true
             try {
                 if (!modelRepository.isDownloaded()) {
-                    modelStatus = "Descargando Qwen3 0.6B (aprox. 328 MiB)…"
+                    modelStatus = "Descargando ${selectedModel.displayName} (${selectedModel.approximateSize})…"
                     modelProgress = 0
                     modelRepository.download { progress ->
                         activityScope.launch {
                             modelProgress = progress.percent ?: 0
                             modelStatus = if (progress.percent != null) {
-                                "Descargando modelo: ${progress.percent}%"
+                                "Descargando ${selectedModel.displayName}: ${progress.percent}%"
                             } else {
-                                "Descargados ${progress.downloadedMiB} MiB…"
+                                "Descargados ${progress.downloadedMiB} MiB de ${progress.totalMiB} MiB…"
                             }
                         }
                     }
                     isModelDownloaded = modelRepository.isDownloaded()
                 }
 
-                modelStatus = "Cargando el modelo en CPU. La primera carga puede tardar unos segundos…"
+                modelStatus = "Cargando ${selectedModel.displayName} en CPU. La primera carga puede tardar…"
                 localAiEngine.load()
                 isModelLoaded = true
-                modelStatus = "Qwen3 0.6B está cargado localmente. La conversación no necesita internet."
-                feedback = "Modelo local listo."
+                modelStatus = "${selectedModel.displayName} está cargado localmente. La conversación no necesita internet."
+                feedback = "${selectedModel.displayName} listo."
             } catch (exception: Exception) {
-                modelStatus = "No pude preparar el modelo: ${exception.message ?: "error desconocido"}."
+                modelStatus = "No pude preparar ${selectedModel.displayName}: ${exception.message ?: "error desconocido"}."
                 feedback = modelStatus
             } finally {
                 isPreparingModel = false

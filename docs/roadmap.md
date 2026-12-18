@@ -13,18 +13,22 @@
 - [x] Pulsar-para-hablar con reconocimiento local del sistema.
 - [x] Voz de respuesta solo con TTS español offline instalado.
 - [x] Descarga local y runtime CPU de Qwen3 0.6B INT4 (integración inicial).
-- [ ] CI estable y APK instalable.
+- [x] UserService Binder/AIDL de diagnóstico para Shizuku.
+- [x] Prototipo de servicio KWS local iniciado por el usuario, con notificación visible.
+- [x] Generación del vocabulario BPE «jarvis» durante CI.
+- [ ] CI de la nueva integración KWS y APK alpha03.
 - [ ] Probar MediaSession con SimpMusic y reproductores secundarios.
 - [ ] Medir RAM, latencia, batería y térmicas del LLM en el A55.
 
-## Alpha 0.3 — Wake word y servicio residente
+## Alpha 0.3 — Validación de voz residente
 
-- [ ] Integrar Sherpa-ONNX KWS con modelo local pequeño.
-- [ ] Validar frase «Jarvis» sin «Hey».
-- [ ] Integrar micrófono mediante arquitectura compatible con VoiceInteractionService.
-- [ ] Diseñar servicio en primer plano con notificación visible y manejo de permisos Android 17.
-- [ ] Pruebas con pantalla apagada, bloqueo, Doze, ahorro de batería y reboot.
-- [ ] Medir consumo inactivo y falsos positivos en español y ruido ambiente.
+- [ ] Validar frase «Jarvis» con voz del usuario, sin «Hey».
+- [ ] Medir falsas activaciones con TV, música, conversación y ruido ambiente.
+- [ ] Probar reconocimiento local español tras activar wake word.
+- [ ] Pruebas con pantalla apagada, bloqueo, Doze y ahorro de batería.
+- [ ] Medir consumo inactivo, CPU, RAM y temperatura.
+- [ ] Probar recuperación tras cierre de proceso y reboot.
+- [ ] Determinar si VoiceInteractionService y el servicio visible son la mejor combinación en One UI 9.
 
 ## Alpha 0.4 — Habilidades y herramientas del modelo
 
@@ -36,7 +40,8 @@
 
 ## Alpha 0.5 — Shizuku y automatización
 
-- [ ] Shizuku binder lifecycle y recuperación tras reinicio.
+- [x] Shizuku binder lifecycle y recuperación de estado.
+- [x] UserService remoto de diagnóstico con métodos AIDL tipados.
 - [ ] Primeras operaciones ADB allowlisted.
 - [ ] Rutinas y acciones encadenadas.
 - [ ] AccessibilityService solo para flujos sin APIs públicas.

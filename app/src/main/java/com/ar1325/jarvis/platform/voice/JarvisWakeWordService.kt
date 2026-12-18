@@ -1,0 +1,440 @@
+package com.ar1325.jarvis.platform.voice
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
+import com.ar1325.jarvis.MainActivity
+import com.ar1325.jarvis.R
+import com.ar1325.jarvis.core.commands.AssistantCommand
+import com.ar1325.jarvis.core.commands.CommandRouter
+import com.ar1325.jarvis.core.skills.AppLaunchSkill
+import com.ar1325.jarvis.core.skills.AudioVolumeSkill
+import com.ar1325.jarvis.core.skills.MediaPlaybackSkill
+import com.ar1325.jarvis.core.skills.SkillResult
+import com.ar1325.jarvis.platform.media.MediaAction
+import com.ar1325.jarvis.platform.media.MediaSessionGateway
+import androidx.core.app.NotificationCompat
+import com.k2fsa.sherpa.onnx.FeatureConfig
+import com.k2fsa.sherpa.onnx.KeywordSpotter
+import com.k2fsa.sherpa.onnx.KeywordSpotterConfig
+import com.k2fsa.sherpa.onnx.OnlineModelConfig
+import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
+import java.io.File
+import kotlin.concurrent.thread
+
+/**
+ * User-started foreground microphone service.
+ *
+ * The user explicitly enables this from the visible JARVIS screen after granting
+ * RECORD_AUDIO. It listens only for the locally configured wake word. After
+ * detecting it, the service hands the microphone to Android's on-device Spanish
+ * recognizer for one command, executes an allowlisted skill, responds offline,
+ * then resumes keyword spotting.
+ */
+class JarvisWakeWordService : Service() {
+
+    companion object {
+        const val ACTION_START = "com.ar1325.jarvis.action.START_WAKE_WORD"
+        const val ACTION_STOP = "com.ar1325.jarvis.action.STOP_WAKE_WORD"
+        const val ACTION_STATUS_CHANGED = "com.ar1325.jarvis.action.WAKE_WORD_STATUS_CHANGED"
+        const val EXTRA_RUNNING = "running"
+        const val EXTRA_STATUS = "status"
+
+        private const val CHANNEL_ID = "jarvis_wake_word"
+        private const val NOTIFICATION_ID = 7301
+        private const val SAMPLE_RATE = 16_000
+        private const val CHANNEL_CONFIG = AudioFormat.CHANNEL_IN_MONO
+        private const val AUDIO_FORMAT = AudioFormat.ENCODING_PCM_16BIT
+    }
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private lateinit var modelRepository: WakeWordModelRepository
+    private lateinit var mediaPlaybackSkill: MediaPlaybackSkill
+    private lateinit var volumeSkill: AudioVolumeSkill
+    private lateinit var appLaunchSkill: AppLaunchSkill
+    private lateinit var speechOutput: OfflineSpeechOutput
+
+    @Volatile private var isSpotting = false
+    @Volatile private var isWaitingForCommand = false
+    @Volatile private var isDestroyed = false
+
+    private var audioRecord: AudioRecord? = null
+    private var spottingThread: Thread? = null
+    private var recognizer: SpeechRecognizer? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        modelRepository = WakeWordModelRepository(this)
+
+        val appLaunch = AppLaunchSkill(this)
+        appLaunchSkill = appLaunch
+        mediaPlaybackSkill = MediaPlaybackSkill(MediaSessionGateway(this), appLaunch)
+        volumeSkill = AudioVolumeSkill(this)
+        speechOutput = OfflineSpeechOutput(this) { }
+        createNotificationChannel()
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+
+        promoteToForeground("Preparando detector local…")
+        startKeywordSpotting()
+        return START_STICKY
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    private fun promoteToForeground(message: String) {
+        val stopIntent = Intent(this, JarvisWakeWordService::class.java).apply {
+            action = ACTION_STOP
+        }
+        val stopPendingIntent = PendingIntent.getService(
+            this,
+            7302,
+            stopIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val openIntent = Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        val contentPendingIntent = PendingIntent.getActivity(
+            this,
+            7303,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_jarvis)
+            .setContentTitle("JARVIS · Palabra de activación")
+            .setContentText(message)
+            .setContentIntent(contentPendingIntent)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .addAction(0, "Detener", stopPendingIntent)
+            .build()
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(
+                NOTIFICATION_ID,
+                notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            )
+        } else {
+            startForeground(NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun updateNotification(message: String) {
+        val manager = getSystemService(NotificationManager::class.java)
+        val current = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_jarvis)
+            .setContentTitle("JARVIS · Palabra de activación")
+            .setContentText(message)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build()
+        manager.notify(NOTIFICATION_ID, current)
+        WakeWordRuntimeState.status = message
+        publishStatus()
+    }
+
+    private fun startKeywordSpotting() {
+        if (isDestroyed || isSpotting || isWaitingForCommand) return
+        if (!modelRepository.isDownloaded()) {
+            WakeWordRuntimeState.isRunning = false
+            WakeWordRuntimeState.status = "Falta descargar el detector de activación."
+            updateNotification(WakeWordRuntimeState.status)
+            stopSelf()
+            return
+        }
+
+        isSpotting = true
+        WakeWordRuntimeState.isRunning = true
+        WakeWordRuntimeState.status = "Cargando el detector local…"
+        updateNotification(WakeWordRuntimeState.status)
+
+        spottingThread = thread(name = "jarvis-wake-word", start = true) {
+            var spotter: KeywordSpotter? = null
+            var stream: com.k2fsa.sherpa.onnx.OnlineStream? = null
+            var recorder: AudioRecord? = null
+            var wakeWordDetected = false
+
+            try {
+                val directory = modelRepository.modelDirectory()
+                val modelConfig = OnlineModelConfig(
+                    transducer = OnlineTransducerModelConfig(
+                        encoder = File(directory, WakeWordModelRepository.ENCODER).absolutePath,
+                        decoder = File(directory, WakeWordModelRepository.DECODER).absolutePath,
+                        joiner = File(directory, WakeWordModelRepository.JOINER).absolutePath
+                    ),
+                    tokens = File(directory, WakeWordModelRepository.TOKENS).absolutePath,
+                    numThreads = 1,
+                    provider = "cpu",
+                    modelType = "zipformer2"
+                )
+
+                val kwsConfig = KeywordSpotterConfig(
+                    featConfig = FeatureConfig(
+                        sampleRate = SAMPLE_RATE,
+                        featureDim = 80
+                    ),
+                    modelConfig = modelConfig,
+                    keywordsFile = File(directory, WakeWordModelRepository.KEYWORDS).absolutePath,
+                    keywordsScore = 1.0f,
+                    keywordsThreshold = 0.20f
+                )
+
+                spotter = KeywordSpotter(config = kwsConfig)
+                stream = spotter.createStream()
+
+                val minimumBuffer = AudioRecord.getMinBufferSize(
+                    SAMPLE_RATE,
+                    CHANNEL_CONFIG,
+                    AUDIO_FORMAT
+                )
+                if (minimumBuffer <= 0) {
+                    throw IllegalStateException("Android no pudo calcular el buffer de micrófono.")
+                }
+
+                recorder = AudioRecord(
+                    MediaRecorder.AudioSource.VOICE_RECOGNITION,
+                    SAMPLE_RATE,
+                    CHANNEL_CONFIG,
+                    AUDIO_FORMAT,
+                    maxOf(minimumBuffer * 2, SAMPLE_RATE / 5 * 2)
+                )
+
+                if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+                    throw IllegalStateException("AudioRecord no pudo inicializar el micrófono.")
+                }
+
+                audioRecord = recorder
+                recorder.startRecording()
+                WakeWordRuntimeState.status = "Escuchando «Jarvis» sin conexión."
+                mainHandler.post { updateNotification(WakeWordRuntimeState.status) }
+
+                val buffer = ShortArray(SAMPLE_RATE / 10)
+                while (isSpotting && !isDestroyed) {
+                    val count = recorder.read(buffer, 0, buffer.size)
+                    if (count == AudioRecord.ERROR_DEAD_OBJECT) {
+                        throw IllegalStateException("Android cerró el flujo de audio.")
+                    }
+                    if (count <= 0) continue
+
+                    val samples = FloatArray(count) { index ->
+                        buffer[index] / 32768.0f
+                    }
+                    stream.acceptWaveform(samples, sampleRate = SAMPLE_RATE)
+
+                    while (spotter.isReady(stream)) {
+                        spotter.decode(stream)
+                        val detected = spotter.getResult(stream).keyword
+                        if (detected.isNotBlank()) {
+                            spotter.reset(stream)
+                            wakeWordDetected = true
+                            isSpotting = false
+                            break
+                        }
+                    }
+                    if (wakeWordDetected) break
+                }
+            } catch (exception: Exception) {
+                WakeWordRuntimeState.status =
+                    "Detector detenido: ${exception.message ?: "error desconocido"}."
+                WakeWordRuntimeState.isRunning = false
+                mainHandler.post {
+                    updateNotification(WakeWordRuntimeState.status)
+                    stopSelf()
+                }
+            } finally {
+                isSpotting = false
+                runCatching { recorder?.stop() }
+                runCatching { recorder?.release() }
+                audioRecord = null
+                runCatching { stream?.release() }
+                runCatching { spotter?.release() }
+            }
+
+            if (wakeWordDetected && !isDestroyed) {
+                mainHandler.post {
+                    if (!isDestroyed) onWakeWordDetected()
+                }
+            }
+        }
+    }
+
+    private fun onWakeWordDetected() {
+        if (isDestroyed || isWaitingForCommand) return
+        isWaitingForCommand = true
+        WakeWordRuntimeState.status = "Te escuché. Dime qué necesitas."
+        updateNotification(WakeWordRuntimeState.status)
+        startCommandRecognition()
+    }
+
+    private fun startCommandRecognition() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            !SpeechRecognizer.isOnDeviceRecognitionAvailable(this)
+        ) {
+            speechOutput.speak("No hay reconocimiento de voz local disponible.")
+            isWaitingForCommand = false
+            mainHandler.postDelayed({ startKeywordSpotting() }, 2_000L)
+            return
+        }
+
+        try {
+            recognizer?.destroy()
+            recognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(this).apply {
+                setRecognitionListener(object : RecognitionListener {
+                    override fun onReadyForSpeech(params: android.os.Bundle?) {
+                        WakeWordRuntimeState.status = "Escuchando tu orden…"
+                        updateNotification(WakeWordRuntimeState.status)
+                    }
+
+                    override fun onBeginningOfSpeech() = Unit
+                    override fun onRmsChanged(rmsdB: Float) = Unit
+                    override fun onBufferReceived(buffer: ByteArray?) = Unit
+                    override fun onEndOfSpeech() = Unit
+
+                    override fun onError(error: Int) {
+                        finishCommandRecognition()
+                        speechOutput.speak("No pude entenderte. Vuelve a decir Jarvis.")
+                        resumeWakeWordAfterResponse()
+                    }
+
+                    override fun onResults(results: android.os.Bundle?) {
+                        val command = results
+                            ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                            ?.firstOrNull()
+
+                        finishCommandRecognition()
+                        if (command.isNullOrBlank()) {
+                            speechOutput.speak("No entendí la orden.")
+                        } else {
+                            executeRecognizedCommand(command)
+                        }
+                        resumeWakeWordAfterResponse()
+                    }
+
+                    override fun onPartialResults(partialResults: android.os.Bundle?) = Unit
+                    override fun onEvent(eventType: Int, params: android.os.Bundle?) = Unit
+                })
+
+                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-ES")
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "es-ES")
+                    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
+                }
+                startListening(intent)
+            }
+        } catch (exception: RuntimeException) {
+            finishCommandRecognition()
+            speechOutput.speak("No pude iniciar el reconocimiento de voz local.")
+            resumeWakeWordAfterResponse()
+        }
+    }
+
+    private fun finishCommandRecognition() {
+        runCatching { recognizer?.destroy() }
+        recognizer = null
+        isWaitingForCommand = false
+    }
+
+    private fun executeRecognizedCommand(rawCommand: String) {
+        val result = when (val command = CommandRouter.route(rawCommand)) {
+            AssistantCommand.PlayMedia -> mediaPlaybackSkill.execute(MediaAction.PLAY)
+            AssistantCommand.PauseMedia -> mediaPlaybackSkill.execute(MediaAction.PAUSE)
+            AssistantCommand.NextTrack -> mediaPlaybackSkill.execute(MediaAction.NEXT)
+            AssistantCommand.PreviousTrack -> mediaPlaybackSkill.execute(MediaAction.PREVIOUS)
+            AssistantCommand.VolumeUp -> volumeSkill.raise()
+            AssistantCommand.VolumeDown -> volumeSkill.lower()
+            is AssistantCommand.OpenApp -> appLaunchSkill.execute(command.appName)
+            is AssistantCommand.Unknown -> SkillResult(
+                false,
+                "Todavía no tengo una habilidad para esa orden."
+            )
+        }
+
+        WakeWordRuntimeState.status = result.message
+        updateNotification(result.message)
+        speechOutput.speak(result.message)
+    }
+
+    private fun resumeWakeWordAfterResponse() {
+        // Give offline TTS time to finish before reopening the microphone.
+        mainHandler.postDelayed({
+            if (!isDestroyed) startKeywordSpotting()
+        }, 3_500L)
+    }
+
+    private fun publishStatus() {
+        sendBroadcast(
+            Intent(ACTION_STATUS_CHANGED)
+                .setPackage(packageName)
+                .putExtra(EXTRA_RUNNING, WakeWordRuntimeState.isRunning)
+                .putExtra(EXTRA_STATUS, WakeWordRuntimeState.status)
+        )
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                CHANNEL_ID,
+                "JARVIS · Escucha de activación",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply {
+                description = "Servicio visible que detecta la palabra Jarvis localmente."
+            }
+            getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
+        }
+    }
+
+    override fun onDestroy() {
+        isDestroyed = true
+        isSpotting = false
+        WakeWordRuntimeState.isRunning = false
+        WakeWordRuntimeState.status = "Escucha de activación detenida."
+
+        runCatching { audioRecord?.stop() }
+        runCatching { audioRecord?.release() }
+        audioRecord = null
+
+        runCatching { recognizer?.cancel() }
+        runCatching { recognizer?.destroy() }
+        recognizer = null
+
+        runCatching { speechOutput.release() }
+
+        spottingThread?.interrupt()
+        mainHandler.removeCallbacksAndMessages(null)
+        WakeWordRuntimeState.status = "Escucha de activación detenida."
+        publishStatus()
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        super.onDestroy()
+    }
+}
+
+/** Process-local status for the activity dashboard. */
+object WakeWordRuntimeState {
+    @Volatile var isRunning: Boolean = false
+    @Volatile var status: String = "La escucha permanente está apagada."
+}

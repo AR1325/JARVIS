@@ -6,56 +6,66 @@ JARVIS está diseñado para vivir en el Samsung Galaxy A55. Su objetivo es compr
 
 ## Principios
 
-- **Local-first:** voz, razonamiento y memoria deben funcionar sin cuenta ni servicio de IA en la nube.
-- **Acciones deterministas primero:** las órdenes conocidas usan habilidades nativas rápidas; el modelo local atiende conversación y solicitudes ambiguas.
-- **Android nativo primero:** usar APIs oficiales antes de pedir privilegios adicionales.
-- **Shizuku opcional:** únicamente para operaciones que realmente necesiten identidad ADB; nunca debe ser requisito para las funciones básicas.
-- **Seguro y verificable:** el modelo no recibe una consola libre ni puede inventar que una acción se completó.
-- **Eficiencia:** detección de palabra de activación ligera; cargar el LLM solo cuando se necesita.
+- Local-first: voz, razonamiento y memoria deben funcionar sin cuenta ni IA en la nube.
+- Acciones deterministas primero: las órdenes conocidas usan habilidades nativas rápidas; el modelo local atiende conversación y solicitudes ambiguas.
+- Android nativo primero: usar APIs oficiales antes de pedir privilegios adicionales.
+- Shizuku opcional: únicamente para operaciones que realmente necesiten identidad ADB.
+- Seguro y verificable: el modelo no recibe una consola libre ni puede inventar que una acción se completó.
+- Eficiencia: detección de palabra de activación ligera; cargar el LLM solo cuando se necesita.
 
 ## Dispositivo objetivo
 
 - Samsung Galaxy A55 (SM-A556E), 8 GB RAM.
 - Android 17 / One UI 9 como dispositivo de prueba.
-- compileSdk y targetSdk iniciales: Android 15 / API 35 estable para tener un build reproducible.
+- compileSdk y targetSdk iniciales: Android 15 / API 35 estable.
 - minSdk: 26.
 
-El teléfono objetivo es Android 17. Esta alpha utiliza APIs compatibles con la versión estable del SDK para compilar; las restricciones específicas de Android 17 se validarán físicamente antes de activar la escucha residente.
+El teléfono objetivo es Android 17. Esta alpha utiliza APIs compatibles con el SDK estable para compilar; las restricciones específicas de Android 17 y One UI se validan físicamente antes de dar por estable la escucha residente.
 
 ## Qué incluye esta alpha
 
 - Aplicación Android nativa con Jetpack Compose.
 - Router determinista en español para música, volumen y apertura de aplicaciones.
 - Control multimedia mediante MediaSession y NotificationListenerService.
-- Reconocimiento de voz pulsar-para-hablar, solo mediante el reconocedor local del sistema cuando está disponible.
+- Reconocimiento de voz pulsar-para-hablar mediante el reconocedor local de Android, cuando está disponible.
 - Síntesis de voz con una voz española instalada que no requiera red.
 - Registro como asistente Android mediante VoiceInteractionService.
-- Estado y solicitud de permisos Shizuku.
+- Estado, permiso y UserService Binder tipado para Shizuku. El UserService actual solo hace un diagnóstico de identidad, no modifica ajustes del sistema.
 - Descarga opcional y carga CPU de Qwen3 0.6B INT4 mediante LiteRT-LM.
+- Prototipo de palabra de activación «Jarvis» con Sherpa-ONNX, reconocimiento local de la orden y servicio de micrófono en primer plano con notificación visible.
 
-## Límites que esta alpha declara
+## Límites importantes
 
-- La frase personalizada «Jarvis» todavía no está escuchándose en segundo plano. La app puede registrarse como asistente del sistema, pero falta integrar y validar el detector local de palabra de activación.
-- El reconocimiento de voz actual es pulsar-para-hablar y depende de que Android tenga un reconocedor offline configurado para español.
-- El modelo local ofrece conversación. Todavía no recibe autorización para ejecutar herramientas; las acciones del teléfono pasan por el router y habilidades deterministas.
-- Shizuku se conecta y muestra su estado, pero las habilidades privilegiadas aún no están activadas.
-- No se garantiza que Android/Samsung mantenga un servicio de micrófono indefinidamente; la escucha continua requiere pruebas físicas con pantalla apagada, Doze y reinicios.
+- La detección «Jarvis» requiere descargar una vez el pequeño modelo KWS español y activar manualmente el servicio desde la app. No se inicia ocultamente ni después de reiniciar el teléfono.
+- El reconocimiento de la orden posterior depende de que Android tenga un reconocedor offline configurado para español.
+- La calidad del wake word, el consumo de batería, los falsos positivos y la continuidad con pantalla apagada todavía deben medirse en el Galaxy A55. La evaluación publicada del modelo KWS es pequeña, no una garantía para el acento panameño.
+- El servicio puede verse afectado por permisos, Doze, ahorro de batería, restricciones de micrófono de Android 17 y políticas de One UI.
+- El modelo local ofrece conversación. Todavía no recibe autorización para ejecutar herramientas; las acciones del teléfono pasan por el router y las habilidades deterministas.
+- Shizuku está conectado mediante un UserService de diagnóstico; las habilidades privilegiadas que modifiquen el sistema aún no están habilitadas.
 
-## Modelo local
+## Modelos locales
 
-La app permite descargar un archivo LiteRT-LM de aproximadamente 328 MiB desde Hugging Face. Usa una revisión fijada del export INT4 de Qwen3 0.6B, cargada por LiteRT-LM en CPU. El modelo no se empaqueta en el APK. Tras la descarga, la conversación no necesita internet.
+**Conversación:** Qwen3 0.6B INT4, aproximadamente 328 MiB, descargado bajo demanda desde una revisión fijada de Hugging Face y ejecutado por LiteRT-LM en CPU. No se empaqueta en el APK.
+
+**Wake word:** Spanish Zipformer KWS de aproximadamente 3.3M parámetros, FP32, ejecutado mediante Sherpa-ONNX a 16 kHz mono. El vocabulario BPE de «jarvis» se genera durante CI desde un bpe.model fijado y validado por SHA-256. Los pesos se descargan a almacenamiento privado de la app.
+
+Las primeras descargas requieren internet. Después, el motor conversacional y el detector KWS funcionan localmente. El reconocedor posterior usa el modelo offline que haya instalado Android.
 
 ## Build
 
-Requisitos: JDK 17 o 21, Android SDK Platform 35 y Build Tools 35.0.0.
+Requisitos: JDK 17 o 21, Android SDK Platform 35 y Build Tools 35.0.0, Python 3 y sentencepiece 0.2.1.
 
-Comando: `./gradlew --no-daemon testDebugUnitTest assembleDebug`
+Comandos:
 
-El APK de depuración se genera en `app/build/outputs/apk/debug/app-debug.apk`. GitHub Actions también publica el APK como artefacto al completar correctamente la compilación.
+    python3 -m pip install sentencepiece==0.2.1
+    python3 scripts/generate_wake_word_keywords.py
+    ./gradlew --no-daemon testDebugUnitTest assembleDebug
+
+El APK de depuración se genera en app/build/outputs/apk/debug/app-debug.apk. GitHub Actions genera el vocabulario BPE, ejecuta tests y publica el APK como artefacto al completar correctamente la compilación.
 
 ## Rama activa
 
-Desarrollo en `feature/android-foundation`. La rama `main` se mantiene intacta hasta que la alpha compile y pase revisión.
+Desarrollo en feature/android-foundation. La rama main se mantiene intacta hasta que la alpha compile y pase revisión.
 
 ## Licencia
 

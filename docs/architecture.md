@@ -17,26 +17,30 @@ El LLM nunca tendrá acceso libre a comandos shell. Solo podrá solicitar habili
 
 ## Módulos actuales
 
-### Entrada y salida de voz
+### Entrada, activación y salida de voz
 
 - OnDeviceSpeechInput: pulsar-para-hablar con SpeechRecognizer.createOnDeviceSpeechRecognizer.
 - No se permite fallback silencioso a reconocimiento cloud.
 - La disponibilidad y el idioma offline dependen del motor de voz del sistema.
 - OfflineSpeechOutput: selecciona una voz española instalada que no requiere conexión.
-- VoiceInteractionService: permite que el usuario registre JARVIS como asistente del sistema. No implementa todavía la palabra personalizada «Jarvis».
+- VoiceInteractionService: permite registrar JARVIS como asistente del sistema y abrir su sesión desde el gesto del asistente.
+- WakeWordModelRepository: descarga archivos KWS españoles desde una revisión fijada y copia el vocabulario BPE generado en CI.
+- JarvisWakeWordService: servicio de micrófono en primer plano, iniciado manualmente, con notificación persistente y detector Sherpa-ONNX. Al detectar «Jarvis», entrega el micrófono al reconocedor local del sistema para una sola orden y luego reanuda el detector.
+
+La escucha continua es un prototipo. No se inicia oculta, no se reactiva por sí sola después de reiniciar y no se considera fiable hasta medir falsos positivos, batería, pantalla apagada, Doze y permisos en el A55.
 
 ### Inteligencia local
 
 - Runtime: LiteRT-LM Android 0.18.0.
 - Modelo candidato inicial: Qwen3 0.6B INT4, CPU.
 - El archivo se descarga a filesDir/models/jarvis, no se empaqueta en el APK.
-- La descarga usa una revisión fija de Hugging Face, archivo temporal, comprobación de tamaño mínimo y renombrado final.
+- La descarga usa una revisión fija de Hugging Face, archivo temporal, comprobación de tamaño y renombrado final.
 - El runtime mantiene un Engine y una Conversation serializados con Mutex.
 - El LLM no ejecuta herramientas en esta alpha.
 
 ### Habilidades deterministas
 
-- MediaPlaybackSkill: Play/Pause/Next/Previous en una sesión multimedia activa.
+- MediaPlaybackSkill: Play/Pause/Next/Previous en una sesión multimedia activa; si no hay sesión, puede abrir el reproductor configurado y deja claro que la música aún no ha empezado.
 - AudioVolumeSkill: subir y bajar volumen multimedia.
 - AppLaunchSkill: abrir una app a partir de su etiqueta visible.
 - CommandRouter: normaliza español, mayúsculas, puntuación y tildes.
@@ -45,7 +49,7 @@ El LLM nunca tendrá acceso libre a comandos shell. Solo podrá solicitar habili
 
 Se usa MediaSessionManager y MediaController, con acceso del usuario a NotificationListenerService. Shizuku no es necesario para reproducir o pausar un reproductor compatible.
 
-La orden se considera enviada, no confirmada como reproducción real, hasta que podamos comprobar el estado posterior de la sesión.
+La orden se considera enviada, no confirmada como reproducción real, hasta que se compruebe el estado posterior de la sesión.
 
 ### Privilegios
 
@@ -56,27 +60,28 @@ Orden recomendado:
 3. Shizuku para capacidades con identidad ADB.
 4. AccessibilityService solo cuando no exista API mejor y el usuario lo habilite expresamente.
 
-Shizuku es opcional y no sustituye los permisos de micrófono, no mantiene JARVIS vivo por sí solo y no proporciona root cuando se inicia por depuración inalámbrica.
+Shizuku es opcional y no sustituye los permisos de micrófono, no mantiene JARVIS vivo por sí solo y no proporciona root cuando se inicia por depuración inalámbrica. El UserService inicial usa Binder/AIDL con métodos explícitos y solo consulta identidad/versión; no expone ejecución shell arbitraria.
 
 ## Seguridad y permisos
 
 - Solicitar permisos solo al activar la función correspondiente.
 - Explicar cada acceso especial.
-- Nunca capturar audio ocultamente.
+- El servicio de micrófono solo se inicia tras una acción explícita y muestra notificación del sistema.
 - Las operaciones destructivas, financieras, de mensajería, seguridad o administración necesitarán confirmación.
 - No ejecutar shell arbitrario producido por el modelo.
 - Registrar resultado/fracaso de las acciones para poder verificar lo que pasó.
 
 ## Pendiente de validar en el A55
 
-- Wake word «Jarvis» con pantalla apagada.
+- Acierto del wake word «Jarvis» con voz del usuario y ruido ambiente.
 - Consumo de batería, CPU y falsos positivos.
-- Reinicio del servicio tras Doze, cierre de proceso y reboot.
+- Continuidad con pantalla apagada, bloqueo, Doze y ahorro de batería.
+- Recuperación tras matar proceso o reiniciar Android.
 - Reconocimiento local español disponible en el firmware.
-- Compatibilidad del detector Sherpa-ONNX y su modelo KWS.
+- Latencia y respuesta del KWS Sherpa-ONNX.
 - Rendimiento, memoria, temperatura y TTFT del Qwen3 en CPU.
-- Sesiones multimedia de SimpMusic y demás reproductores instalados.
-- Estado de Shizuku en Android 17 / One UI 9.
+- Sesiones multimedia de SimpMusic y reproductores secundarios.
+- Estado/recuperación del UserService Shizuku en Android 17 / One UI 9.
 
 ## Toolchain
 
@@ -84,4 +89,5 @@ Shizuku es opcional y no sustituye los permisos de micrófono, no mantiene JARVI
 - Kotlin Compose plugin 2.5.0.
 - Compose BOM 2024.12.01.
 - compileSdk API 35; targetSdk 35; minSdk 26.
+- Sherpa-ONNX 1.13.5, LiteRT-LM 0.18.0, Shizuku 13.1.5.
 - Dependencias del modelo no se incluyen en el APK.

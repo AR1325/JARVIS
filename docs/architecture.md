@@ -58,7 +58,7 @@ The initial foundation contains a Compose dashboard, deterministic Spanish comma
 Not implemented yet: wake word, microphone capture, speech recognition, TTS, LLM inference, Shizuku actions, persistent memory, or a complete skill registry.
 
 ## Platform baseline
-- SDK compile/target 37; min SDK 26.
+- SDK compile/target 36; min SDK 26. The physical A55 runs Android 17, but API 37 is still documented by Google as a preview SDK, so the initial build stays on stable API 36. Upgrade compile/target SDK after API 37 reaches the appropriate stable release channel.
 - Android Gradle Plugin 9.5.3; Gradle 9.6.0.
 - AGP built-in Kotlin with Compose compiler plugin 2.5.0.
 - Compose BOM 2026.12.00; Activity Compose 1.13.0; Core KTX 1.20.0.

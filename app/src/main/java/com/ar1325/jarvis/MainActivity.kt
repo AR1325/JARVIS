@@ -392,19 +392,22 @@ class MainActivity : ComponentActivity() {
                 notification.flags and Notification.FLAG_ONGOING_EVENT != 0)
 
         val latestExit = findLatestWakeWordRelatedExit()
-        if (latestExit != null &&
-            latestExit.timestamp > wakeWordLastReportedExitTimestamp
-        ) {
-            wakeWordStatus = describeProcessExit(latestExit, serviceRunning)
-            wakeWordLastReportedExitTimestamp = latestExit.timestamp
-            wakeWordCrashReported = true
-            wakeWordAttemptPending = false
-            wakeWordDiagnosticsPrefs.edit()
-                .putLong("reported_exit_timestamp", latestExit.timestamp)
-                .putBoolean("attempt_pending", false)
-                .putBoolean("exit_reported", true)
-                .putString("last_status", wakeWordStatus)
-                .apply()
+        if (latestExit != null) {
+            if (latestExit.timestamp > wakeWordLastReportedExitTimestamp) {
+                wakeWordStatus = describeProcessExit(latestExit, serviceRunning)
+                wakeWordLastReportedExitTimestamp = latestExit.timestamp
+                wakeWordCrashReported = true
+                wakeWordAttemptPending = false
+                wakeWordDiagnosticsPrefs.edit()
+                    .putLong("reported_exit_timestamp", latestExit.timestamp)
+                    .putBoolean("attempt_pending", false)
+                    .putBoolean("exit_reported", true)
+                    .putString("last_status", wakeWordStatus)
+                    .apply()
+            } else {
+                wakeWordStatus = wakeWordDiagnosticsPrefs.getString("last_status", wakeWordStatus)
+                    ?: wakeWordStatus
+            }
             return
         }
 
@@ -428,17 +431,29 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun findLatestWakeWordRelatedExit(): ApplicationExitInfo? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || wakeWordServiceLaunchTimeMs <= 0L) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R ||
+            wakeWordServiceLaunchTimeMs <= 0L ||
+            (!wakeWordAttemptPending && wakeWordLastReportedExitTimestamp == 0L)
+        ) {
             return null
         }
         return runCatching {
-            getSystemService(ActivityManager::class.java)
+            val exits = getSystemService(ActivityManager::class.java)
                 ?.getHistoricalProcessExitReasons(packageName, 0, 24)
-                ?.filter { exit ->
+                .orEmpty()
+                .filter { exit ->
                     (exit.processName == packageName || exit.processName == "$packageName:wakeword") &&
                         exit.timestamp >= wakeWordServiceLaunchTimeMs
                 }
-                ?.maxByOrNull { it.timestamp }
+
+            val mainProcessExit = exits
+                .filter { it.processName == packageName }
+                .maxByOrNull { it.timestamp }
+            val wakeWordProcessExit = exits
+                .filter { it.processName == "$packageName:wakeword" }
+                .maxByOrNull { it.timestamp }
+
+            mainProcessExit ?: wakeWordProcessExit
         }.getOrNull()
     }
 
@@ -471,6 +486,16 @@ class MainActivity : ComponentActivity() {
                 "el sistema cerró el proceso por un cambio de estado de la aplicación"
             ApplicationExitInfo.REASON_DEPENDENCY_DIED ->
                 "el proceso terminó porque murió una dependencia"
+            ApplicationExitInfo.REASON_EXCESSIVE_RESOURCE_USAGE ->
+                "Android terminó el proceso por uso excesivo de recursos"
+            ApplicationExitInfo.REASON_FREEZER ->
+                "Android terminó el proceso por una condición del congelador de aplicaciones"
+            ApplicationExitInfo.REASON_INITIALIZATION_FAILURE ->
+                "Android terminó el proceso durante su inicialización"
+            ApplicationExitInfo.REASON_PERMISSION_CHANGE ->
+                "Android terminó el proceso después de un cambio de permisos"
+            ApplicationExitInfo.REASON_PACKAGE_UPDATED ->
+                "Android terminó el proceso tras actualizar la aplicación"
             else ->
                 "Android registró el fin del proceso (código ${exit.reason})"
         }
@@ -490,6 +515,11 @@ class MainActivity : ComponentActivity() {
         } else {
             ""
         }
+        val exitStatus = if (exit.reason == ApplicationExitInfo.REASON_SIGNALED) {
+            " Señal del sistema: ${exit.status}."
+        } else {
+            ""
+        }
         val detail = exit.description?.takeIf { it.isNotBlank() }?.take(150)
             ?.let { " Detalle: $it" }.orEmpty()
         val serviceState = if (isMainProcess && wakeWordServiceStillRunning) {
@@ -499,7 +529,7 @@ class MainActivity : ComponentActivity() {
         } else {
             ""
         }
-        return "Salida del $processLabel: $reason.$memory$trace$detail$serviceState"
+        return "Salida del $processLabel: $reason.$exitStatus$memory$trace$detail$serviceState"
     }
 
     override fun onDestroy() {

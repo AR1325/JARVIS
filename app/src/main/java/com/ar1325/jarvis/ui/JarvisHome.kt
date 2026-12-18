@@ -100,6 +100,7 @@ fun JarvisHome(
     onPrepareLocalModel: () -> Unit,
     onPrepareWakeWordModel: () -> Unit,
     onToggleWakeWord: () -> Unit,
+    onResetConversation: () -> Unit,
     onRunCommand: (String) -> Unit
 ) {
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -180,6 +181,7 @@ fun JarvisHome(
                         messages.clear()
                         awaitingReply = false
                         command = ""
+                        onResetConversation()
                         scope.launch { drawerState.close() }
                     },
                     onOpenNotificationSettings = onOpenNotificationSettings,

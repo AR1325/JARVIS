@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ar1325.jarvis.platform.shizuku.ShizukuState
 
 private val Background = Color(0xFF070B09)
 private val Panel = Color(0xFF101713)
@@ -39,8 +40,23 @@ private val Muted = Color(0xFF93A39A)
 @Composable
 fun JarvisHome(
     hasNotificationAccess: Boolean,
+    shizukuState: ShizukuState,
+    hasAssistantRole: Boolean,
+    isModelDownloaded: Boolean,
+    isModelLoaded: Boolean,
+    isPreparingModel: Boolean,
+    modelProgress: Int,
+    modelStatus: String,
     feedback: String,
+    voiceStatus: String,
+    speechStatus: String,
+    isListening: Boolean,
     onOpenNotificationSettings: () -> Unit,
+    onRequestShizuku: () -> Unit,
+    onRequestAssistantRole: () -> Unit,
+    onStartVoiceInput: () -> Unit,
+    onCancelVoiceInput: () -> Unit,
+    onPrepareLocalModel: () -> Unit,
     onRunCommand: (String) -> Unit
 ) {
     var command by remember { mutableStateOf("Menea la chapa") }
@@ -51,13 +67,16 @@ fun JarvisHome(
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 22.dp, vertical = 28.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Surface(shape = RoundedCornerShape(18.dp), color = Accent.copy(alpha = 0.12f)) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = Accent.copy(alpha = 0.12f)
+                ) {
                     Text(
                         "J",
                         modifier = Modifier.padding(horizontal = 19.dp, vertical = 8.dp),
@@ -67,73 +86,204 @@ fun JarvisHome(
                     )
                 }
                 Column {
-                    Text("JARVIS", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold, letterSpacing = 3.sp)
-                    Text("PERSONAL INTELLIGENCE", color = Muted, fontSize = 10.sp, letterSpacing = 1.8.sp)
+                    Text(
+                        "JARVIS",
+                        color = Color.White,
+                        fontSize = 25.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 3.sp
+                    )
+                    Text(
+                        "PERSONAL INTELLIGENCE",
+                        color = Muted,
+                        fontSize = 10.sp,
+                        letterSpacing = 1.8.sp
+                    )
                 }
                 Spacer(modifier = Modifier.weight(1f))
-                Surface(shape = CircleShape, color = Accent.copy(alpha = 0.13f)) {
-                    Text("LOCAL", modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp), color = Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-                }
+                StatusPill("LOCAL", Accent)
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("Un asistente que\nhace cosas.", color = Color.White, fontSize = 32.sp, lineHeight = 37.sp, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Base Android iniciada. Las habilidades se conectan al núcleo sin depender de un único modelo.",
+                    "Un asistente que\nhace cosas.",
+                    color = Color.White,
+                    fontSize = 32.sp,
+                    lineHeight = 37.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    "Control por voz local, habilidades nativas y un cerebro que vive en tu teléfono.",
                     color = Muted,
                     fontSize = 14.sp,
                     lineHeight = 21.sp
                 )
             }
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
-                colors = CardDefaults.cardColors(containerColor = Panel)
-            ) {
-                Column(
-                    modifier = Modifier.padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text("ACCESO MULTIMEDIA", color = Muted, fontSize = 11.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.SemiBold)
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Surface(
-                            shape = CircleShape,
-                            color = if (hasNotificationAccess) Accent.copy(alpha = 0.15f) else Color(0xFF6B4A20).copy(alpha = 0.35f)
-                        ) {
-                            Text(
-                                if (hasNotificationAccess) "ACTIVO" else "PENDIENTE",
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                color = if (hasNotificationAccess) Accent else Color(0xFFFFC46B),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        Spacer(modifier = Modifier.weight(1f))
-                        Text(
-                            if (hasNotificationAccess) "Listo para consultar sesiones" else "Requiere autorización",
-                            color = Muted,
-                            fontSize = 11.sp
-                        )
-                    }
+            JarvisCard(title = "IA LOCAL") {
+                Text(
+                    "Qwen3 0.6B · INT4 · CPU · aprox. 328 MiB",
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(modelStatus, color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+                if (isPreparingModel && modelProgress > 0) {
                     Text(
-                        "Este permiso permite descubrir sesiones multimedia activas para enviar órdenes como reproducir o pausar. JARVIS no guarda el contenido de tus notificaciones.",
-                        color = Muted,
+                        "Descarga: $modelProgress%",
+                        color = Accent,
                         fontSize = 12.sp,
-                        lineHeight = 18.sp
+                        fontWeight = FontWeight.SemiBold
                     )
-                    Button(
-                        onClick = onOpenNotificationSettings,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF06120B))
-                    ) {
-                        Text(if (hasNotificationAccess) "REVISAR PERMISO" else "HABILITAR ACCESO MULTIMEDIA", fontWeight = FontWeight.Bold)
-                    }
+                }
+                Button(
+                    onClick = onPrepareLocalModel,
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !isPreparingModel && !isModelLoaded,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isModelLoaded) Color(0xFF1B3025) else Accent,
+                        contentColor = if (isModelLoaded) Accent else Color(0xFF06120B)
+                    )
+                ) {
+                    Text(
+                        when {
+                            isPreparingModel -> "PREPARANDO MODELO…"
+                            isModelLoaded -> "MODELO CARGADO"
+                            isModelDownloaded -> "CARGAR MODELO LOCAL"
+                            else -> "DESCARGAR MODELO (328 MiB)"
+                        },
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Text(
+                    "La descarga requiere internet una sola vez. Después, la conversación puede funcionar sin conexión.",
+                    color = Muted,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp
+                )
+            }
+
+            JarvisCard(title = "VOZ LOCAL") {
+                Text(voiceStatus, color = Color.White, fontSize = 13.sp, lineHeight = 19.sp)
+                Button(
+                    onClick = if (isListening) onCancelVoiceInput else onStartVoiceInput,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isListening) Color(0xFF50302B) else Color(0xFF1B3025),
+                        contentColor = if (isListening) Color(0xFFFFD4CA) else Accent
+                    )
+                ) {
+                    Text(
+                        if (isListening) "DETENER ESCUCHA" else "HABLAR CON JARVIS",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Text(speechStatus, color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
+                Text(
+                    "Esta versión usa pulsar-para-hablar. La palabra «Jarvis» en segundo plano todavía no está activada.",
+                    color = Muted,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp
+                )
+            }
+
+            JarvisCard(title = "CONTROL MULTIMEDIA") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    StatusPill(
+                        if (hasNotificationAccess) "ACTIVO" else "PENDIENTE",
+                        if (hasNotificationAccess) Accent else Color(0xFFFFC46B)
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    Text("MediaSession", color = Muted, fontSize = 11.sp)
+                }
+                Text(
+                    "Permite controlar música en reproductores que publiquen una sesión multimedia.",
+                    color = Muted,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp
+                )
+                Button(
+                    onClick = onOpenNotificationSettings,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF1B3025),
+                        contentColor = Accent
+                    )
+                ) {
+                    Text(
+                        if (hasNotificationAccess) "REVISAR ACCESO" else "HABILITAR ACCESO MULTIMEDIA",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            JarvisCard(title = "SHIZUKU") {
+                val shizukuLabel = when (shizukuState) {
+                    ShizukuState.NOT_RUNNING -> "No iniciado"
+                    ShizukuState.PERMISSION_REQUIRED -> "Permiso pendiente"
+                    ShizukuState.READY -> "Conectado y autorizado"
+                    ShizukuState.UNSUPPORTED -> "Versión antigua"
+                    ShizukuState.ERROR -> "Error de conexión"
+                }
+                StatusPill(
+                    shizukuLabel.uppercase(),
+                    if (shizukuState == ShizukuState.READY) Accent else Color(0xFFFFC46B)
+                )
+                Text(
+                    "Shizuku es opcional. Las habilidades Android normales siguen funcionando sin él.",
+                    color = Muted,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp
+                )
+                Button(
+                    onClick = onRequestShizuku,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF1B3025),
+                        contentColor = Accent
+                    )
+                ) {
+                    Text(
+                        when (shizukuState) {
+                            ShizukuState.READY -> "REVISAR SHIZUKU"
+                            ShizukuState.PERMISSION_REQUIRED -> "SOLICITAR PERMISO"
+                            ShizukuState.NOT_RUNNING -> "INICIAR / ABRIR SHIZUKU"
+                            ShizukuState.UNSUPPORTED -> "ACTUALIZAR SHIZUKU"
+                            ShizukuState.ERROR -> "REINTENTAR"
+                        },
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            }
+
+            JarvisCard(title = "ASISTENTE DEL SISTEMA") {
+                StatusPill(
+                    if (hasAssistantRole) "SELECCIONADO" else "NO SELECCIONADO",
+                    if (hasAssistantRole) Accent else Muted
+                )
+                Text(
+                    "Puedes registrar JARVIS como asistente predeterminado para abrir su sesión desde el gesto del sistema. Esto no activa la palabra «Jarvis».",
+                    color = Muted,
+                    fontSize = 12.sp,
+                    lineHeight = 18.sp
+                )
+                TextButton(onClick = onRequestAssistantRole) {
+                    Text(
+                        if (hasAssistantRole) "REVISAR ASISTENTE PREDETERMINADO"
+                        else "SELECCIONAR JARVIS COMO ASISTENTE",
+                        color = Accent
+                    )
                 }
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text("PRUEBA UNA ORDEN", color = Muted, fontSize = 11.sp, letterSpacing = 1.4.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "PRUEBA UNA ORDEN",
+                    color = Muted,
+                    fontSize = 11.sp,
+                    letterSpacing = 1.4.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
                 OutlinedTextField(
                     value = command,
                     onValueChange = { command = it },
@@ -146,34 +296,72 @@ fun JarvisHome(
                     onClick = { onRunCommand(command) },
                     modifier = Modifier.fillMaxWidth(),
                     enabled = command.isNotBlank(),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1B3025), contentColor = Accent)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Accent,
+                        contentColor = Color(0xFF06120B)
+                    )
                 ) {
                     Text("EJECUTAR ORDEN", fontWeight = FontWeight.Bold)
                 }
+                Text(
+                    "Ejemplos: menea la chapa · pausa la música · siguiente · súbele · abre WhatsApp",
+                    color = Muted,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp
+                )
             }
 
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = Panel)
-            ) {
-                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text("RESPUESTA DEL SISTEMA", color = Muted, fontSize = 10.sp, letterSpacing = 1.3.sp, fontWeight = FontWeight.SemiBold)
-                    Text(feedback, color = Color.White, fontSize = 14.sp, lineHeight = 21.sp)
-                }
-            }
-
-            TextButton(onClick = { onRunCommand("menea la chapa") }) {
-                Text("Probar comando de ejemplo", color = Accent)
+            JarvisCard(title = "RESPUESTA DEL SISTEMA") {
+                Text(feedback, color = Color.White, fontSize = 14.sp, lineHeight = 21.sp)
             }
 
             Text(
-                "ALPHA 01  ·  VOZ Y MODELO LOCAL AÚN NO INTEGRADOS",
+                "ALPHA 02 · WAKE WORD EN SEGUNDO PLANO AÚN EN INTEGRACIÓN",
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 color = Muted.copy(alpha = 0.65f),
                 fontSize = 9.sp,
                 letterSpacing = 1.sp
             )
         }
+    }
+}
+
+@Composable
+private fun JarvisCard(
+    title: String,
+    content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(22.dp),
+        colors = CardDefaults.cardColors(containerColor = Panel)
+    ) {
+        Column(
+            modifier = Modifier.padding(17.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            content = {
+                Text(
+                    title,
+                    color = Muted,
+                    fontSize = 11.sp,
+                    letterSpacing = 1.4.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                content()
+            }
+        )
+    }
+}
+
+@Composable
+private fun StatusPill(label: String, color: Color) {
+    Surface(shape = CircleShape, color = color.copy(alpha = 0.13f)) {
+        Text(
+            label,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            color = color,
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold
+        )
     }
 }

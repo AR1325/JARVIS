@@ -49,11 +49,23 @@ Technology choices are recorded in `docs/architecture.md` and must be validated 
 
 ## Build
 
-Open the project in a recent Android Studio version with Android SDK Platform 37 installed. The project uses Gradle 9.6.0 and Android Gradle Plugin 9.5.3.
+Requirements: JDK 17 or newer and Android SDK Platform 37.
+
+Linux / macOS:
+```bash
+./gradlew testDebugUnitTest assembleDebug
+```
+
+Windows:
+```bat
+gradlew.bat testDebugUnitTest assembleDebug
+```
+
+The debug APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
 
 ## Project status
 
-Early development. No production APK is available yet.
+Early development. The current alpha is a foundation prototype; voice activation and local LLM inference are not integrated yet.
 
 ## License
 

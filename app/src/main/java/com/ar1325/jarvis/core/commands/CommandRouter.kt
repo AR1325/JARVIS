@@ -36,11 +36,12 @@ object CommandRouter {
     private fun normalize(input: String): String {
         val withoutAccents = Normalizer.normalize(input, Normalizer.Form.NFD)
             .replace(Regex("\\p{Mn}+"), "")
+
         return withoutAccents
             .lowercase(Locale.ROOT)
-            .replace(Regex("""^[\\s,;:!¡¿?]+|[\\s,;:!¡¿?]+$"""), "")
+            .replace(Regex("""^[\s,;:!¡¿?]+|[\s,;:!¡¿?]+$"""), "")
             .replace(Regex("""[.!¡¿?,;:]+"""), " ")
-            .replace(Regex("""\\s+"""), " ")
+            .replace(Regex("""\s+"""), " ")
             .trim()
     }
 }

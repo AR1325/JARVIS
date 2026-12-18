@@ -1,6 +1,9 @@
 package com.ar1325.jarvis
 
 import android.Manifest
+import android.app.ActivityManager
+import android.app.Notification
+import android.app.NotificationManager
 import android.app.role.RoleManager
 import android.content.BroadcastReceiver
 import android.content.ComponentName
@@ -39,13 +42,15 @@ import com.ar1325.jarvis.platform.voice.OfflineSpeechOutput
 import com.ar1325.jarvis.platform.voice.OnDeviceSpeechInput
 import com.ar1325.jarvis.platform.voice.JarvisWakeWordService
 import com.ar1325.jarvis.platform.voice.WakeWordModelRepository
-import com.ar1325.jarvis.platform.voice.WakeWordRuntimeState
 import com.ar1325.jarvis.ui.JarvisHome
 import com.ar1325.jarvis.ui.theme.JarvisTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import rikka.shizuku.Shizuku
 
@@ -61,6 +66,7 @@ class MainActivity : ComponentActivity() {
     private lateinit var wakeWordRepository: WakeWordModelRepository
 
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var wakeWordMonitorJob: Job? = null
     private var shizukuBindRequested = false
     private var remoteShizukuService: IJarvisUserService? = null
 
@@ -289,13 +295,69 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        wakeWordMonitorJob?.cancel()
+        wakeWordMonitorJob = activityScope.launch {
+            while (isActive) {
+                refreshWakeWordStateFromSystem()
+                delay(2_500L)
+            }
+        }
+    }
+
     override fun onResume() {
         super.onResume()
         if (::mediaSessionGateway.isInitialized) refreshPermissionState()
         if (::wakeWordRepository.isInitialized) {
-            isWakeWordEnabled = WakeWordRuntimeState.isRunning
-            wakeWordStatus = WakeWordRuntimeState.status
             isWakeWordModelDownloaded = wakeWordRepository.isDownloaded()
+            refreshWakeWordStateFromSystem()
+        }
+    }
+
+    override fun onStop() {
+        wakeWordMonitorJob?.cancel()
+        wakeWordMonitorJob = null
+        if (isListening && ::speechInput.isInitialized) {
+            speechInput.cancel()
+            isListening = false
+            voiceStatus = "Reconocimiento detenido al salir de JARVIS."
+        }
+        super.onStop()
+    }
+
+    @Suppress("DEPRECATION")
+    private fun refreshWakeWordStateFromSystem() {
+        val serviceRunning = getSystemService(ActivityManager::class.java)
+            ?.getRunningServices(Int.MAX_VALUE)
+            ?.any { it.service.className == JarvisWakeWordService::class.java.name }
+            ?: false
+
+        val notification = getSystemService(NotificationManager::class.java)
+            ?.activeNotifications
+            ?.firstOrNull { it.id == 7301 }
+            ?.notification
+
+        val notificationText = notification?.extras
+            ?.getCharSequence(Notification.EXTRA_TEXT)
+            ?.toString()
+            .orEmpty()
+
+        isWakeWordEnabled = serviceRunning &&
+            (notification == null ||
+                notification.flags and Notification.FLAG_ONGOING_EVENT != 0)
+
+        if (notificationText.isNotBlank()) {
+            wakeWordStatus = notificationText
+        } else if (!serviceRunning) {
+            val wasStartingOrRunning = wakeWordStatus.startsWith("Android está iniciando") ||
+                wakeWordStatus.startsWith("Cargando el detector") ||
+                wakeWordStatus.startsWith("Escuchando «Jarvis»")
+            if (wasStartingOrRunning) {
+                wakeWordStatus = "El proceso de activación se cerró. La aplicación principal sigue disponible."
+            } else if (wakeWordStatus == "Deteniendo escucha…") {
+                wakeWordStatus = "Escucha de activación detenida."
+            }
         }
     }
 
@@ -394,22 +456,27 @@ class MainActivity : ComponentActivity() {
     private fun startVoiceInput() {
         isListening = true
         voiceStatus = "Preparando reconocimiento local…"
-        speechInput.start(
-            onReady = { runOnUiThread { voiceStatus = "Escuchando. Habla ahora." } },
+        val started = speechInput.start(
+            onReady = { runOnUiThread { if (!isDestroyed) voiceStatus = "Escuchando. Habla ahora." } },
             onResult = { recognized ->
                 runOnUiThread {
-                    voiceStatus = "Te entendí: «$recognized»"
-                    runCommand(recognized)
+                    if (!isDestroyed) {
+                        voiceStatus = "Te entendí: «$recognized»"
+                        runCommand(recognized)
+                    }
                 }
             },
             onFailure = { error ->
                 runOnUiThread {
-                    voiceStatus = error
-                    feedback = error
+                    if (!isDestroyed) {
+                        voiceStatus = error
+                        feedback = error
+                    }
                 }
             },
-            onFinished = { runOnUiThread { isListening = false } }
+            onFinished = { runOnUiThread { if (!isDestroyed) isListening = false } }
         )
+        if (!started) isListening = false
     }
 
     private fun prepareWakeWordModel() {

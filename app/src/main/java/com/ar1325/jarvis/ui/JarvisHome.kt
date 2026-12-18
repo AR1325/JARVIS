@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -121,7 +120,9 @@ fun JarvisHome(
 
     LaunchedEffect(feedback, awaitingReply) {
         if (awaitingReply && feedback.isNotBlank() &&
-            feedback != "Procesando orden…" && feedback != "Pensando localmente…"
+            feedback != "Procesando orden…" &&
+            feedback != "Pensando localmente…" &&
+            !feedback.startsWith("Solicitando a Shizuku ")
         ) {
             messages.add(ChatMessage(feedback, false))
             awaitingReply = false

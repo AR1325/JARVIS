@@ -199,25 +199,19 @@ class JarvisWakeWordService : Service() {
 
         mainHandler.post {
             if (isDestroyed) return@post
-            if (foregroundStartedForFailure()) {
-                stopForeground(STOP_FOREGROUND_DETACH)
-                getSystemService(NotificationManager::class.java)
-                    .notify(NOTIFICATION_ID, buildNotification(message, failed = true))
-            }
+            stopForeground(STOP_FOREGROUND_DETACH)
+            getSystemService(NotificationManager::class.java)
+                .notify(NOTIFICATION_ID, buildNotification(message, failed = true))
             publishStatus()
             if (startId != null) stopSelf(startId) else stopSelf()
         }
     }
 
-    private fun foregroundStartedForFailure(): Boolean = true
 
     private fun startKeywordSpotting() {
         if (isDestroyed || isSpotting || isWaitingForCommand) return
         if (!modelRepository.isDownloaded()) {
-            WakeWordRuntimeState.isRunning = false
-            WakeWordRuntimeState.status = "Falta descargar el detector de activación."
-            updateNotification(WakeWordRuntimeState.status)
-            stopSelf()
+            failAndStop("Falta uno o más archivos del detector de activación. Vuelve a descargar el detector.")
             return
         }
 

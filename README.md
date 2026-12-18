@@ -78,3 +78,13 @@ La licencia del proyecto aún no está decidida. Los modelos y dependencias cons
 ## Interfaz y diagnóstico alpha05
 
 La pantalla principal usa un hilo de chat y un cajón lateral para herramientas. Las superficies tienen un acabado acrílico translúcido inspirado en Liquid Glass, adaptado a Jetpack Compose y Android. La escucha continua conserva los errores de inicialización en el estado visible y en una notificación descartable para que un fallo del detector no desaparezca sin explicación.
+
+
+## Alpha 0.4.0-alpha06
+
+- Aislamiento del detector Sherpa-ONNX en un proceso Android independiente para proteger la interfaz de cierres nativos.
+- Monitor de estado mientras JARVIS está visible y consulta del motivo de salida disponible en Android 11 o superior.
+- Limpieza del ciclo de vida de SpeechRecognizer: resultados tardíos de una sesión cancelada no pueden contaminar una sesión nueva.
+- Micrófono pulsar-para-hablar cancelado al abandonar la actividad.
+- Menú lateral con acción «Nueva conversación» y controles con descripciones accesibles.
+- Pruebas adicionales para espacios, puntuación y límites de la lista permitida de comandos.

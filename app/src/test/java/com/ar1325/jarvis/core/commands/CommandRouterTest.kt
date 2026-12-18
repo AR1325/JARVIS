@@ -71,6 +71,38 @@ class CommandRouterTest {
     }
 
     @Test
+    fun repeatedWhitespaceAndPunctuationAreNormalized() {
+        assertEquals(
+            AssistantCommand.NextTrack,
+            CommandRouter.route("  JARVIS,   pasa la canción!!  ")
+        )
+        assertEquals(
+            AssistantCommand.EnableWifi,
+            CommandRouter.route("Jarvis: ACTIVA   EL WI-FI.")
+        )
+    }
+
+    @Test
+    fun wifiAllowlistDoesNotAcceptCompoundOrUnrelatedRequests() {
+        assertEquals(
+            AssistantCommand.Unknown("activa el wifi y abre ajustes"),
+            CommandRouter.route("activa el wifi y abre ajustes")
+        )
+        assertEquals(
+            AssistantCommand.Unknown("apaga el teléfono"),
+            CommandRouter.route("apaga el teléfono")
+        )
+    }
+
+    @Test
+    fun blankInputStaysUnknown() {
+        assertEquals(
+            AssistantCommand.Unknown(""),
+            CommandRouter.route("")
+        )
+    }
+
+    @Test
     fun blankAppNameIsUnknown() {
         assertEquals(
             AssistantCommand.Unknown("abre "),

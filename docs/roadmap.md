@@ -17,6 +17,7 @@
 - [x] Prototipo de servicio KWS local iniciado por el usuario, con notificación visible.
 - [x] Recurso BPE «jarvis» versionado y validado contra el tokenizador fijado en CI.
 - [x] CI y APK alpha03 con servicio KWS y controles de activación.
+- [x] Aislar Sherpa-ONNX en proceso Android separado y mostrar diagnósticos del cierre.
 - [ ] Probar MediaSession con SimpMusic y reproductores secundarios.
 - [ ] Medir RAM, latencia, batería y térmicas del LLM en el A55.
 

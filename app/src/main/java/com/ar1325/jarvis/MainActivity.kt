@@ -86,6 +86,7 @@ class MainActivity : ComponentActivity() {
     private var isShizukuServiceConnected by mutableStateOf(false)
     private var shizukuDiagnostics by mutableStateOf("El servicio privilegiado aún no está enlazado.")
     private var isListening by mutableStateOf(false)
+    private var voiceRequestId = 0L
     private var isPreparingModel by mutableStateOf(false)
     private var isModelDownloaded by mutableStateOf(false)
     private var isModelLoaded by mutableStateOf(false)
@@ -281,11 +282,7 @@ class MainActivity : ComponentActivity() {
                     onRequestShizuku = ::requestShizuku,
                     onRequestAssistantRole = ::requestAssistantRole,
                     onStartVoiceInput = ::requestVoiceInput,
-                    onCancelVoiceInput = {
-                        speechInput.cancel()
-                        isListening = false
-                        voiceStatus = "Reconocimiento cancelado."
-                    },
+                    onCancelVoiceInput = ::cancelVoiceInput,
                     onPrepareLocalModel = ::prepareLocalModel,
                     onPrepareWakeWordModel = ::prepareWakeWordModel,
                     onToggleWakeWord = ::toggleWakeWord,
@@ -318,6 +315,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         wakeWordMonitorJob?.cancel()
         wakeWordMonitorJob = null
+        voiceRequestId += 1L
         if (isListening && ::speechInput.isInitialized) {
             speechInput.cancel()
             isListening = false
@@ -454,13 +452,20 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startVoiceInput() {
+        val requestId = ++voiceRequestId
         isListening = true
         voiceStatus = "Preparando reconocimiento local…"
         val started = speechInput.start(
-            onReady = { runOnUiThread { if (!isDestroyed) voiceStatus = "Escuchando. Habla ahora." } },
+            onReady = {
+                runOnUiThread {
+                    if (!isDestroyed && requestId == voiceRequestId) {
+                        voiceStatus = "Escuchando. Habla ahora."
+                    }
+                }
+            },
             onResult = { recognized ->
                 runOnUiThread {
-                    if (!isDestroyed) {
+                    if (!isDestroyed && requestId == voiceRequestId) {
                         voiceStatus = "Te entendí: «$recognized»"
                         runCommand(recognized)
                     }
@@ -468,15 +473,26 @@ class MainActivity : ComponentActivity() {
             },
             onFailure = { error ->
                 runOnUiThread {
-                    if (!isDestroyed) {
+                    if (!isDestroyed && requestId == voiceRequestId) {
                         voiceStatus = error
                         feedback = error
                     }
                 }
             },
-            onFinished = { runOnUiThread { if (!isDestroyed) isListening = false } }
+            onFinished = {
+                runOnUiThread {
+                    if (!isDestroyed && requestId == voiceRequestId) isListening = false
+                }
+            }
         )
-        if (!started) isListening = false
+        if (!started && requestId == voiceRequestId) isListening = false
+    }
+
+    private fun cancelVoiceInput() {
+        voiceRequestId += 1L
+        if (::speechInput.isInitialized) speechInput.cancel()
+        isListening = false
+        voiceStatus = "Reconocimiento cancelado."
     }
 
     private fun prepareWakeWordModel() {

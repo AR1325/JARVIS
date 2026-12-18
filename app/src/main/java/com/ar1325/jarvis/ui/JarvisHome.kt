@@ -190,7 +190,68 @@ fun JarvisHome(
                 }
                 Text(speechStatus, color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
                 Text(
-                    "Esta versión usa pulsar-para-hablar. La palabra «Jarvis» en segundo plano todavía no está activada.",
+                    "También puedes activar la detección local «Jarvis» en la tarjeta siguiente. El micrófono continuo requiere una notificación visible.",
+                    color = Muted,
+                    fontSize = 11.sp,
+                    lineHeight = 16.sp
+                )
+            }
+
+            JarvisCard(title = "PALABRA DE ACTIVACIÓN") {
+                Text(
+                    "Sherpa-ONNX · español · 16 kHz · modelo pequeño",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(wakeWordModelStatus, color = Muted, fontSize = 12.sp, lineHeight = 18.sp)
+                if (isPreparingWakeWordModel) {
+                    Text(
+                        "Descarga: $wakeWordModelProgress%",
+                        color = Accent,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                Button(
+                    onClick = onPrepareWakeWordModel,
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = !isPreparingWakeWordModel && !isWakeWordModelDownloaded,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF1B3025),
+                        contentColor = Accent
+                    )
+                ) {
+                    Text(
+                        when {
+                            isPreparingWakeWordModel -> "DESCARGANDO DETECTOR…"
+                            isWakeWordModelDownloaded -> "DETECTOR DESCARGADO"
+                            else -> "DESCARGAR DETECTOR DE ACTIVACIÓN"
+                        },
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                StatusPill(
+                    if (isWakeWordEnabled) "ESCUCHA ACTIVA" else "ESCUCHA APAGADA",
+                    if (isWakeWordEnabled) Accent else Muted
+                )
+                Text(wakeWordStatus, color = Color.White, fontSize = 12.sp, lineHeight = 18.sp)
+                Button(
+                    onClick = onToggleWakeWord,
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = isWakeWordModelDownloaded && !isPreparingWakeWordModel,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isWakeWordEnabled) Color(0xFF50302B) else Accent,
+                        contentColor = if (isWakeWordEnabled) Color(0xFFFFD4CA) else Color(0xFF06120B)
+                    )
+                ) {
+                    Text(
+                        if (isWakeWordEnabled) "DETENER ESCUCHA CONTINUA" else "ACTIVAR «JARVIS»",
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                Text(
+                    "La escucha continua usa un servicio de micrófono visible. Se inicia por tu acción y puede verse afectada por ahorro de batería, Doze o reinicios.",
                     color = Muted,
                     fontSize = 11.sp,
                     lineHeight = 16.sp
@@ -331,7 +392,7 @@ fun JarvisHome(
             }
 
             Text(
-                "ALPHA 02 · WAKE WORD EN SEGUNDO PLANO AÚN EN INTEGRACIÓN",
+                "ALPHA 03 · WAKE WORD LOCAL EXPERIMENTAL",
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 color = Muted.copy(alpha = 0.65f),
                 fontSize = 9.sp,

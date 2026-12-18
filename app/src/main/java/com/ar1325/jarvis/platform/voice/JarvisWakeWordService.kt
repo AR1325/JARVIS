@@ -74,6 +74,7 @@ class JarvisWakeWordService : Service() {
     @Volatile private var isWaitingForCommand = false
     @Volatile private var isDestroyed = false
     @Volatile private var terminalFailure = false
+    @Volatile private var foregroundStarted = false
 
     @Volatile private var audioRecord: AudioRecord? = null
     private var spottingThread: Thread? = null
@@ -125,16 +126,6 @@ class JarvisWakeWordService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     private fun buildNotification(message: String, failed: Boolean = false): Notification {
-        val stopIntent = Intent(this, JarvisWakeWordService::class.java).apply {
-            action = ACTION_STOP
-        }
-        val stopPendingIntent = PendingIntent.getService(
-            this,
-            7302,
-            stopIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-
         val openIntent = Intent(this, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val contentPendingIntent = PendingIntent.getActivity(
@@ -179,6 +170,7 @@ class JarvisWakeWordService : Service() {
         } else {
             startForeground(NOTIFICATION_ID, notification)
         }
+        foregroundStarted = true
     }
 
     private fun updateNotification(message: String) {
@@ -199,14 +191,16 @@ class JarvisWakeWordService : Service() {
 
         mainHandler.post {
             if (isDestroyed) return@post
-            stopForeground(STOP_FOREGROUND_DETACH)
+            if (foregroundStarted) {
+                stopForeground(STOP_FOREGROUND_DETACH)
+                foregroundStarted = false
+            }
             getSystemService(NotificationManager::class.java)
                 .notify(NOTIFICATION_ID, buildNotification(message, failed = true))
             publishStatus()
             if (startId != null) stopSelf(startId) else stopSelf()
         }
     }
-
 
     private fun startKeywordSpotting() {
         if (isDestroyed || isSpotting || isWaitingForCommand) return
@@ -498,7 +492,6 @@ class JarvisWakeWordService : Service() {
     override fun onDestroy() {
         isDestroyed = true
         isSpotting = false
-        WakeWordRuntimeState.isRunning = false
         if (!terminalFailure) {
             WakeWordRuntimeState.isRunning = false
             WakeWordRuntimeState.status = "Escucha de activación detenida."
@@ -517,10 +510,13 @@ class JarvisWakeWordService : Service() {
         spottingThread?.interrupt()
         mainHandler.removeCallbacksAndMessages(null)
         publishStatus()
-        if (terminalFailure) {
-            stopForeground(STOP_FOREGROUND_DETACH)
-        } else {
-            stopForeground(STOP_FOREGROUND_REMOVE)
+        if (foregroundStarted) {
+            if (terminalFailure) {
+                stopForeground(STOP_FOREGROUND_DETACH)
+            } else {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+            }
+            foregroundStarted = false
         }
         super.onDestroy()
     }

@@ -65,6 +65,7 @@
         <service
             android:name=".platform.voice.JarvisWakeWordService"
             android:exported="false"
+            android:process=":wakeword"
             android:foregroundServiceType="microphone" />
 
         <provider

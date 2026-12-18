@@ -55,31 +55,7 @@ class LocalAiEngine(
             try {
                 newEngine.initialize()
 
-                val newConversation = newEngine.createConversation(
-                    ConversationConfig(
-                        systemInstruction = Contents.of(
-                            """
-                            Eres JARVIS, un asistente personal que funciona localmente en Android.
-                            Responde en español natural, de forma breve y útil.
-                            No muestres razonamientos internos; entrega solo la respuesta final.
-                            Puedes conversar y explicar capacidades, pero no afirmes que ejecutaste
-                            una acción del teléfono si la aplicación no te ha confirmado ese resultado.
-                            Las acciones reales solo se ejecutan mediante herramientas Android autorizadas.
-                            No inventes datos personales ni supongas que tienes acceso a internet.
-                            """.trimIndent()
-                        ),
-                        samplerConfig = SamplerConfig(
-                            topK = 20,
-                            topP = 0.9,
-                            temperature = 0.4
-                        ),
-                        thinkingConfig = ThinkingConfig(
-                            enableThinking = false,
-                            thinkingTokenBudget = 0
-                        ),
-                        maxOutputToken = 256
-                    )
-                )
+                val newConversation = newEngine.createConversation(conversationConfig())
 
                 engine = newEngine
                 conversation = newConversation
@@ -89,6 +65,41 @@ class LocalAiEngine(
             }
         }
     }
+
+    suspend fun resetConversation() = mutex.withLock {
+        val activeEngine = engine ?: return@withLock
+        withContext(Dispatchers.IO) {
+            val replacement = activeEngine.createConversation(conversationConfig())
+            val previous = conversation
+            conversation = replacement
+            runCatching { previous?.close() }
+        }
+    }
+
+    private fun conversationConfig(): ConversationConfig =
+        ConversationConfig(
+            systemInstruction = Contents.of(
+                """
+                Eres JARVIS, un asistente personal que funciona localmente en Android.
+                Responde en español natural, de forma breve y útil.
+                No muestres razonamientos internos; entrega solo la respuesta final.
+                Puedes conversar y explicar capacidades, pero no afirmes que ejecutaste
+                una acción del teléfono si la aplicación no te ha confirmado ese resultado.
+                Las acciones reales solo se ejecutan mediante herramientas Android autorizadas.
+                No inventes datos personales ni supongas que tienes acceso a internet.
+                """.trimIndent()
+            ),
+            samplerConfig = SamplerConfig(
+                topK = 20,
+                topP = 0.9,
+                temperature = 0.4
+            ),
+            thinkingConfig = ThinkingConfig(
+                enableThinking = false,
+                thinkingTokenBudget = 0
+            ),
+            maxOutputToken = 256
+        )
 
     suspend fun respond(prompt: String): String = mutex.withLock {
         require(prompt.isNotBlank()) { "El mensaje está vacío." }

@@ -50,7 +50,7 @@ object LocalConversationFallback {
         return withoutAccents
             .lowercase(Locale.ROOT)
             .replace(Regex("""[^a-z0-9 ]"""), " ")
-            .replace(Regex("""\\s+"""), " ")
+            .replace(Regex("""\s+"""), " ")
             .trim()
     }
 }

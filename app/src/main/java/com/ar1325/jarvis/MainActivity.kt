@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.ar1325.jarvis.core.commands.AssistantCommand
 import com.ar1325.jarvis.core.commands.CommandRouter
+import com.ar1325.jarvis.core.ai.LocalConversationFallback
 import com.ar1325.jarvis.core.skills.AppLaunchSkill
 import com.ar1325.jarvis.core.skills.AudioVolumeSkill
 import com.ar1325.jarvis.core.skills.MediaPlaybackSkill
@@ -71,6 +72,11 @@ class MainActivity : ComponentActivity() {
     private var wakeWordMonitorJob: Job? = null
     private var wakeWordServiceLaunchTimeMs = 0L
     private var wakeWordCrashReported = false
+    private var wakeWordAttemptPending = false
+    private var wakeWordLastReportedExitTimestamp = 0L
+    private val wakeWordDiagnosticsPrefs by lazy {
+        getSharedPreferences("wake_word_diagnostics", MODE_PRIVATE)
+    }
     private var localResponseJob: Job? = null
     private var conversationResetJob: Job? = null
     private var shizukuBindRequested = false
@@ -140,9 +146,27 @@ class MainActivity : ComponentActivity() {
     private val wakeWordStatusReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action != JarvisWakeWordService.ACTION_STATUS_CHANGED) return
-            isWakeWordEnabled = intent.getBooleanExtra(JarvisWakeWordService.EXTRA_RUNNING, false)
-            wakeWordStatus = intent.getStringExtra(JarvisWakeWordService.EXTRA_STATUS)
+            val running = intent.getBooleanExtra(JarvisWakeWordService.EXTRA_RUNNING, false)
+            val status = intent.getStringExtra(JarvisWakeWordService.EXTRA_STATUS)
                 ?: wakeWordStatus
+
+            isWakeWordEnabled = running
+            wakeWordStatus = status
+            wakeWordDiagnosticsPrefs.edit()
+                .putString("last_status", status)
+                .apply()
+
+            val stoppedNormally = status.startsWith("Escucha de activación detenida")
+            val failedExplicitly = status.startsWith("Detector detenido") ||
+                status.startsWith("No se pudo cargar") ||
+                status.startsWith("No pude iniciar") ||
+                status.startsWith("Android rechazó")
+            if (!running && (stoppedNormally || failedExplicitly)) {
+                wakeWordAttemptPending = false
+                wakeWordDiagnosticsPrefs.edit()
+                    .putBoolean("attempt_pending", false)
+                    .apply()
+            }
         }
     }
 
@@ -226,6 +250,17 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        wakeWordServiceLaunchTimeMs = wakeWordDiagnosticsPrefs.getLong("attempt_started_ms", 0L)
+        wakeWordAttemptPending = wakeWordDiagnosticsPrefs.getBoolean("attempt_pending", false)
+        wakeWordLastReportedExitTimestamp =
+            wakeWordDiagnosticsPrefs.getLong("reported_exit_timestamp", 0L)
+        wakeWordCrashReported = !wakeWordAttemptPending
+        wakeWordStatus = wakeWordDiagnosticsPrefs.getString("last_status", null)
+            ?: wakeWordStatus
+        if (wakeWordAttemptPending) {
+            wakeWordStatus = "Revisando el resultado del último intento de activación…"
+        }
 
         mediaSessionGateway = MediaSessionGateway(this)
         appLaunchSkill = AppLaunchSkill(this)
@@ -333,15 +368,19 @@ class MainActivity : ComponentActivity() {
 
     @Suppress("DEPRECATION")
     private fun refreshWakeWordStateFromSystem() {
-        val serviceRunning = getSystemService(ActivityManager::class.java)
-            ?.getRunningServices(Int.MAX_VALUE)
-            ?.any { it.service.className == JarvisWakeWordService::class.java.name }
-            ?: false
+        val serviceRunning = runCatching {
+            getSystemService(ActivityManager::class.java)
+                ?.getRunningServices(Int.MAX_VALUE)
+                ?.any { it.service.className == JarvisWakeWordService::class.java.name }
+                ?: false
+        }.getOrDefault(false)
 
-        val notification = getSystemService(NotificationManager::class.java)
-            ?.activeNotifications
-            ?.firstOrNull { it.id == 7301 }
-            ?.notification
+        val notification = runCatching {
+            getSystemService(NotificationManager::class.java)
+                ?.activeNotifications
+                ?.firstOrNull { it.id == 7301 }
+                ?.notification
+        }.getOrNull()
 
         val notificationText = notification?.extras
             ?.getCharSequence(Notification.EXTRA_TEXT)
@@ -352,56 +391,115 @@ class MainActivity : ComponentActivity() {
             (notification == null ||
                 notification.flags and Notification.FLAG_ONGOING_EVENT != 0)
 
-        if (serviceRunning) {
-            wakeWordCrashReported = false
+        val latestExit = findLatestWakeWordRelatedExit()
+        if (latestExit != null &&
+            latestExit.timestamp > wakeWordLastReportedExitTimestamp
+        ) {
+            wakeWordStatus = describeProcessExit(latestExit, serviceRunning)
+            wakeWordLastReportedExitTimestamp = latestExit.timestamp
+            wakeWordCrashReported = true
+            wakeWordAttemptPending = false
+            wakeWordDiagnosticsPrefs.edit()
+                .putLong("reported_exit_timestamp", latestExit.timestamp)
+                .putBoolean("attempt_pending", false)
+                .putBoolean("exit_reported", true)
+                .putString("last_status", wakeWordStatus)
+                .apply()
+            return
         }
 
         if (notificationText.isNotBlank()) {
             wakeWordStatus = notificationText
-        } else if (!serviceRunning) {
-            val wasStartingOrRunning = wakeWordStatus.startsWith("Android está iniciando") ||
-                wakeWordStatus.startsWith("Cargando el detector") ||
-                wakeWordStatus.startsWith("Escuchando «Jarvis»")
-            if (wasStartingOrRunning && !wakeWordCrashReported) {
-                wakeWordStatus = describeWakeWordProcessExit()
-                wakeWordCrashReported = true
-            } else if (wakeWordStatus == "Deteniendo escucha…") {
-                wakeWordStatus = "Escucha de activación detenida."
-            }
+            wakeWordDiagnosticsPrefs.edit().putString("last_status", notificationText).apply()
+        } else if (!serviceRunning && wakeWordAttemptPending && !wakeWordCrashReported) {
+            wakeWordStatus =
+                "Android no conserva un motivo de cierre para el último intento. El servicio ya no está activo."
+            wakeWordAttemptPending = false
+            wakeWordCrashReported = true
+            wakeWordDiagnosticsPrefs.edit()
+                .putBoolean("attempt_pending", false)
+                .putBoolean("exit_reported", true)
+                .putString("last_status", wakeWordStatus)
+                .apply()
+        } else if (!serviceRunning && wakeWordStatus == "Deteniendo escucha…") {
+            wakeWordStatus = "Escucha de activación detenida."
+            wakeWordDiagnosticsPrefs.edit().putString("last_status", wakeWordStatus).apply()
         }
     }
 
-    private fun describeWakeWordProcessExit(): String {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            val latestExit = getSystemService(ActivityManager::class.java)
-                ?.getHistoricalProcessExitReasons(packageName, 0, 12)
-                ?.firstOrNull { exit ->
-                    exit.processName == "$packageName:wakeword" &&
-                        (wakeWordServiceLaunchTimeMs == 0L || exit.timestamp >= wakeWordServiceLaunchTimeMs)
-                }
-
-            if (latestExit != null) {
-                val reason = when (latestExit.reason) {
-                    ApplicationExitInfo.REASON_CRASH_NATIVE ->
-                        "Android registró un cierre fatal dentro del código nativo del detector. Revisa Sherpa-ONNX y los archivos ONNX."
-                    ApplicationExitInfo.REASON_CRASH ->
-                        "Android registró una excepción no controlada en el proceso del detector."
-                    ApplicationExitInfo.REASON_ANR ->
-                        "Android terminó el proceso del detector por falta de respuesta."
-                    ApplicationExitInfo.REASON_LOW_MEMORY ->
-                        "Android terminó el proceso del detector por presión de memoria."
-                    ApplicationExitInfo.REASON_SIGNALED ->
-                        "El proceso del detector terminó por una señal del sistema."
-                    else ->
-                        "Android registró la terminación del proceso del detector (código ${latestExit.reason})."
-                }
-                val detail = latestExit.description
-                    ?.takeIf { it.isNotBlank() }
-                    ?.take(180)
-                return if (detail != null) "$reason Detalle: $detail" else reason
-            }
+    private fun findLatestWakeWordRelatedExit(): ApplicationExitInfo? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || wakeWordServiceLaunchTimeMs <= 0L) {
+            return null
         }
-        return "El proceso de activación terminó inesperadamente. La aplicación principal sigue disponible."
+        return runCatching {
+            getSystemService(ActivityManager::class.java)
+                ?.getHistoricalProcessExitReasons(packageName, 0, 24)
+                ?.filter { exit ->
+                    (exit.processName == packageName || exit.processName == "$packageName:wakeword") &&
+                        exit.timestamp >= wakeWordServiceLaunchTimeMs
+                }
+                ?.maxByOrNull { it.timestamp }
+        }.getOrNull()
+    }
+
+    private fun describeProcessExit(
+        exit: ApplicationExitInfo,
+        wakeWordServiceStillRunning: Boolean
+    ): String {
+        val isMainProcess = exit.processName == packageName
+        val processLabel = if (isMainProcess) {
+            "proceso principal de JARVIS"
+        } else {
+            "proceso aislado de activación"
+        }
+        val reason = when (exit.reason) {
+            ApplicationExitInfo.REASON_CRASH_NATIVE ->
+                "Android registró un cierre fatal de código nativo"
+            ApplicationExitInfo.REASON_CRASH ->
+                "Android registró una excepción no controlada"
+            ApplicationExitInfo.REASON_ANR ->
+                "Android terminó el proceso por falta de respuesta"
+            ApplicationExitInfo.REASON_LOW_MEMORY ->
+                "Android terminó el proceso por falta de memoria"
+            ApplicationExitInfo.REASON_SIGNALED ->
+                "Android terminó el proceso mediante una señal"
+            ApplicationExitInfo.REASON_EXIT_SELF ->
+                "el proceso salió por decisión de la aplicación"
+            ApplicationExitInfo.REASON_USER_REQUESTED ->
+                "el sistema registró un cierre solicitado por el usuario"
+            ApplicationExitInfo.REASON_PACKAGE_STATE_CHANGE ->
+                "el sistema cerró el proceso por un cambio de estado de la aplicación"
+            ApplicationExitInfo.REASON_DEPENDENCY_DIED ->
+                "el proceso terminó porque murió una dependencia"
+            else ->
+                "Android registró el fin del proceso (código ${exit.reason})"
+        }
+
+        val memory = if (exit.pss > 0L || exit.rss > 0L) {
+            " Memoria al salir: PSS ${exit.pss / 1024L} MiB, RSS ${exit.rss / 1024L} MiB."
+        } else {
+            ""
+        }
+        val traceAvailable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching { exit.traceInputStream?.use { true } ?: false }.getOrDefault(false)
+        } else {
+            false
+        }
+        val trace = if (traceAvailable) {
+            " Android conserva una traza del proceso para análisis."
+        } else {
+            ""
+        }
+        val detail = exit.description?.takeIf { it.isNotBlank() }?.take(150)
+            ?.let { " Detalle: $it" }.orEmpty()
+        val serviceState = if (isMainProcess && wakeWordServiceStillRunning) {
+            " El servicio de voz sigue activo."
+        } else if (isMainProcess) {
+            " El servicio de voz también está detenido."
+        } else {
+            ""
+        }
+        return "Salida del $processLabel: $reason.$memory$trace$detail$serviceState"
     }
 
     override fun onDestroy() {
@@ -622,13 +720,27 @@ class MainActivity : ComponentActivity() {
         try {
             isWakeWordEnabled = false
             wakeWordCrashReported = false
+            wakeWordAttemptPending = true
             wakeWordServiceLaunchTimeMs = System.currentTimeMillis()
+            wakeWordLastReportedExitTimestamp = 0L
             wakeWordStatus = "Android está iniciando el servicio y preparando Sherpa-ONNX…"
+            wakeWordDiagnosticsPrefs.edit()
+                .putLong("attempt_started_ms", wakeWordServiceLaunchTimeMs)
+                .putLong("reported_exit_timestamp", 0L)
+                .putBoolean("attempt_pending", true)
+                .putBoolean("exit_reported", false)
+                .putString("last_status", wakeWordStatus)
+                .apply()
             ContextCompat.startForegroundService(this, serviceIntent)
             feedback = "JARVIS está preparando la detección de «Jarvis»."
         } catch (exception: RuntimeException) {
             isWakeWordEnabled = false
+            wakeWordAttemptPending = false
             wakeWordStatus = "Android no permitió iniciar el micrófono: ${exception.message ?: "error del sistema"}."
+            wakeWordDiagnosticsPrefs.edit()
+                .putBoolean("attempt_pending", false)
+                .putString("last_status", wakeWordStatus)
+                .apply()
             feedback = wakeWordStatus
         }
     }
@@ -736,6 +848,12 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun askLocalModel(prompt: String) {
+        LocalConversationFallback.answerIfKnown(prompt)?.let { answer ->
+            feedback = answer
+            speechOutput.speak(answer)
+            return
+        }
+
         if (!localAiEngine.isLoaded) {
             feedback = if (isModelDownloaded) {
                 "El modelo está descargado, pero falta cargarlo desde Herramientas."

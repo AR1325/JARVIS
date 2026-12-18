@@ -234,10 +234,15 @@ class JarvisWakeWordService : Service() {
                 val buffer = ShortArray(SAMPLE_RATE / 10)
                 while (isSpotting && !isDestroyed) {
                     val count = recorder.read(buffer, 0, buffer.size)
-                    if (count == AudioRecord.ERROR_DEAD_OBJECT) {
-                        throw IllegalStateException("Android cerró el flujo de audio.")
+                    if (count < 0) {
+                        val detail = if (count == AudioRecord.ERROR_DEAD_OBJECT) {
+                            "Android cerró el flujo de audio."
+                        } else {
+                            "AudioRecord devolvió el error $count."
+                        }
+                        throw IllegalStateException(detail)
                     }
-                    if (count <= 0) continue
+                    if (count == 0) continue
 
                     val samples = FloatArray(count) { index ->
                         buffer[index] / 32768.0f

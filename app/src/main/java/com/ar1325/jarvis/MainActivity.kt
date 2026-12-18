@@ -104,6 +104,16 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+    private val wakeWordNotificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) requestWakeWordMicrophonePermission()
+            else {
+                isWakeWordEnabled = false
+                wakeWordStatus = "Para la escucha continua necesito permiso de notificaciones, porque el servicio debe mostrar su estado."
+                feedback = wakeWordStatus
+            }
+        }
+
     private val wakeWordMicPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
             if (granted) startWakeWordService()
@@ -445,11 +455,21 @@ class MainActivity : ComponentActivity() {
             return
         }
 
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            wakeWordNotificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return
+        }
+
+        requestWakeWordMicrophonePermission()
+    }
+
+    private fun requestWakeWordMicrophonePermission() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             wakeWordMicPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             return
         }
-
         startWakeWordService()
     }
 

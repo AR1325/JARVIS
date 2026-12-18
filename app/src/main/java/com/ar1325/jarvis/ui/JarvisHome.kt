@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -52,6 +51,10 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -106,7 +109,6 @@ fun JarvisHome(
     val messages = remember { mutableStateListOf<ChatMessage>() }
     var command by remember { mutableStateOf("") }
     var awaitingReply by remember { mutableStateOf(false) }
-    var lastVoiceStatus by remember { mutableStateOf("") }
 
     fun submit(raw: String) {
         val text = raw.trim()
@@ -131,8 +133,7 @@ fun JarvisHome(
 
     LaunchedEffect(voiceStatus) {
         val prefix = "Te entendí: «"
-        if (voiceStatus != lastVoiceStatus && voiceStatus.startsWith(prefix)) {
-            lastVoiceStatus = voiceStatus
+        if (voiceStatus.startsWith(prefix)) {
             val text = voiceStatus.removePrefix(prefix).substringBeforeLast("»").trim()
             if (text.isNotEmpty()) {
                 messages.add(ChatMessage(text, true))
@@ -175,6 +176,12 @@ fun JarvisHome(
                     isWakeWordEnabled = isWakeWordEnabled,
                     wakeWordStatus = wakeWordStatus,
                     onClose = { scope.launch { drawerState.close() } },
+                    onNewChat = {
+                        messages.clear()
+                        awaitingReply = false
+                        command = ""
+                        scope.launch { drawerState.close() }
+                    },
                     onOpenNotificationSettings = onOpenNotificationSettings,
                     onRequestShizuku = onRequestShizuku,
                     onRequestAssistantRole = onRequestAssistantRole,
@@ -414,7 +421,16 @@ private fun Composer(value: String, onValueChange: (String) -> Unit, isListening
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                 keyboardActions = KeyboardActions(onSend = { onSend() })
             )
-            Surface(Modifier.size(44.dp).clickable(onClick = onSend), shape = CircleShape, color = Accent) {
+            Surface(
+                Modifier.size(44.dp)
+                    .semantics {
+                        contentDescription = "Enviar mensaje"
+                        role = Role.Button
+                    }
+                    .clickable(enabled = value.isNotBlank(), onClick = onSend),
+                shape = CircleShape,
+                color = if (value.isNotBlank()) Accent else Accent.copy(alpha = 0.25f)
+            ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text("↑", color = Color(0xFF07130C), fontSize = 25.sp, fontWeight = FontWeight.Bold)
                 }
@@ -426,7 +442,12 @@ private fun Composer(value: String, onValueChange: (String) -> Unit, isListening
 @Composable
 private fun GlassIconButton(label: String, description: String, active: Boolean = false, onClick: () -> Unit) {
     Surface(
-        Modifier.size(42.dp).clickable(onClick = onClick),
+        Modifier.size(42.dp)
+            .semantics {
+                contentDescription = description
+                role = Role.Button
+            }
+            .clickable(onClick = onClick),
         shape = CircleShape,
         color = if (active) Accent.copy(alpha = 0.17f) else Color.White.copy(alpha = 0.045f),
         border = BorderStroke(1.dp, if (active) Accent.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.08f))
@@ -470,6 +491,7 @@ private fun ToolDrawer(
     isWakeWordEnabled: Boolean,
     wakeWordStatus: String,
     onClose: () -> Unit,
+    onNewChat: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onRequestShizuku: () -> Unit,
     onRequestAssistantRole: () -> Unit,
@@ -489,6 +511,17 @@ private fun ToolDrawer(
                 Text("HERRAMIENTAS Y ESTADO", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
             }
             GlassIconButton("×", "Cerrar menú", onClick = onClose)
+        }
+        Button(
+            onClick = onNewChat,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Color(0xFF1F4934),
+                contentColor = Accent
+            ),
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            Text("＋  Nueva conversación", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
         DrawerSectionTitle("INTELIGENCIA LOCAL")
         ToolPanel(

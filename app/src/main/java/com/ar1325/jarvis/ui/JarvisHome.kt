@@ -536,6 +536,16 @@ private fun ToolDrawer(
         DrawerSectionTitle("INTELIGENCIA LOCAL")
         Text("ELIGE EL MODELO", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                text = if (selectedModel == LocalModelVariant.GEMMA_4_E2B) {
+                    "Gemma ofrece más capacidad, pero requiere una descarga de unos 2.5 GB y 8 GB de memoria como mínimo recomendado. En el A55 empezaremos con CPU y una sola IA cargada."
+                } else {
+                    "Qwen ocupa unos 328 MiB y es la alternativa ligera para liberar memoria y comparar velocidad."
+                },
+                color = Muted,
+                fontSize = 10.sp,
+                lineHeight = 15.sp
+            )
             FilterChip(
                 selected = selectedModel == LocalModelVariant.GEMMA_4_E2B,
                 onClick = { onSelectModel(LocalModelVariant.GEMMA_4_E2B) },

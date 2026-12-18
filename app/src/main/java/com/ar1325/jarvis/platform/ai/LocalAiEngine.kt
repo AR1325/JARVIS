@@ -118,11 +118,18 @@ class LocalAiEngine(
                 JARVIS: Todavía no puedo enviar mensajes. Esa función no está habilitada en esta versión.
                 """.trimIndent()
             ),
-            samplerConfig = SamplerConfig(
-                topK = 20,
-                topP = 0.85,
-                temperature = 0.25
-            ),
+            samplerConfig = when (modelRepository.variant) {
+                LocalModelVariant.GEMMA_4_E2B -> SamplerConfig(
+                    topK = 64,
+                    topP = 0.90,
+                    temperature = 0.55
+                )
+                LocalModelVariant.QWEN3_06B -> SamplerConfig(
+                    topK = 20,
+                    topP = 0.85,
+                    temperature = 0.25
+                )
+            },
             thinkingConfig = ThinkingConfig(
                 enableThinking = false,
                 thinkingTokenBudget = 0

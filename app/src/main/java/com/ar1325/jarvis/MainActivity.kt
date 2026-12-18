@@ -45,6 +45,7 @@ import com.ar1325.jarvis.platform.voice.JarvisWakeWordService
 import com.ar1325.jarvis.platform.voice.WakeWordModelRepository
 import com.ar1325.jarvis.ui.JarvisHome
 import com.ar1325.jarvis.ui.theme.JarvisTheme
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -70,6 +71,7 @@ class MainActivity : ComponentActivity() {
     private var wakeWordMonitorJob: Job? = null
     private var wakeWordServiceLaunchTimeMs = 0L
     private var wakeWordCrashReported = false
+    private var localResponseJob: Job? = null
     private var shizukuBindRequested = false
     private var remoteShizukuService: IJarvisUserService? = null
 
@@ -289,6 +291,7 @@ class MainActivity : ComponentActivity() {
                     onPrepareLocalModel = ::prepareLocalModel,
                     onPrepareWakeWordModel = ::prepareWakeWordModel,
                     onToggleWakeWord = ::toggleWakeWord,
+                    onResetConversation = ::startNewConversation,
                     onRunCommand = ::runCommand
                 )
             }
@@ -401,6 +404,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        localResponseJob?.cancel()
         if (::speechInput.isInitialized) speechInput.release()
         if (::speechOutput.isInitialized) speechOutput.release()
         if (::localAiEngine.isInitialized) {
@@ -703,22 +707,39 @@ class MainActivity : ComponentActivity() {
         if (result.success) speechOutput.speak(result.message)
     }
 
+    private fun startNewConversation() {
+        localResponseJob?.cancel()
+        localResponseJob = activityScope.launch {
+            try {
+                localAiEngine.resetConversation()
+                feedback = "Conversación nueva. El contexto anterior de Qwen se reinició."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (exception: Exception) {
+                feedback = "No pude reiniciar la conversación local: ${exception.message ?: "error desconocido"}."
+            }
+        }
+    }
+
     private fun askLocalModel(prompt: String) {
         if (!localAiEngine.isLoaded) {
             feedback = if (isModelDownloaded) {
-                "El modelo está descargado, pero falta cargarlo desde la sección de IA local."
+                "El modelo está descargado, pero falta cargarlo desde Herramientas."
             } else {
                 "No reconozco esa orden todavía. Las órdenes básicas funcionan sin IA; descarga el modelo para conversar offline."
             }
             return
         }
 
-        activityScope.launch {
+        localResponseJob?.cancel()
+        localResponseJob = activityScope.launch {
             feedback = "Pensando localmente…"
             try {
                 val answer = localAiEngine.respond(prompt)
                 feedback = answer
                 speechOutput.speak(answer)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (exception: Exception) {
                 feedback = "El modelo local tuvo un problema: ${exception.message ?: "error desconocido"}."
             }

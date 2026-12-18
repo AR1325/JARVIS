@@ -1,43 +1,147 @@
 package com.ar1325.jarvis
 
+import android.Manifest
+import android.app.role.RoleManager
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ar1325.jarvis.core.commands.AssistantCommand
 import com.ar1325.jarvis.core.commands.CommandRouter
+import com.ar1325.jarvis.core.skills.AppLaunchSkill
+import com.ar1325.jarvis.core.skills.AudioVolumeSkill
 import com.ar1325.jarvis.core.skills.MediaPlaybackSkill
+import com.ar1325.jarvis.core.skills.SkillResult
+import com.ar1325.jarvis.platform.ai.LocalAiEngine
+import com.ar1325.jarvis.platform.ai.LocalModelRepository
+import com.ar1325.jarvis.platform.media.MediaAction
 import com.ar1325.jarvis.platform.media.MediaSessionGateway
+import com.ar1325.jarvis.platform.shizuku.ShizukuGateway
+import com.ar1325.jarvis.platform.shizuku.ShizukuState
+import com.ar1325.jarvis.platform.voice.OfflineSpeechOutput
+import com.ar1325.jarvis.platform.voice.OnDeviceSpeechInput
 import com.ar1325.jarvis.ui.JarvisHome
 import com.ar1325.jarvis.ui.theme.JarvisTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import rikka.shizuku.Shizuku
 
 class MainActivity : ComponentActivity() {
     private lateinit var mediaSessionGateway: MediaSessionGateway
     private lateinit var mediaPlaybackSkill: MediaPlaybackSkill
+    private lateinit var volumeSkill: AudioVolumeSkill
+    private lateinit var appLaunchSkill: AppLaunchSkill
+    private lateinit var speechInput: OnDeviceSpeechInput
+    private lateinit var speechOutput: OfflineSpeechOutput
+    private lateinit var modelRepository: LocalModelRepository
+    private lateinit var localAiEngine: LocalAiEngine
+
+    private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private var hasNotificationAccess by mutableStateOf(false)
-    private var feedback by mutableStateOf(
-        "Núcleo iniciado. Escribe «menea la chapa» para probar la primera habilidad."
-    )
+    private var shizukuState by mutableStateOf(ShizukuState.NOT_RUNNING)
+    private var hasAssistantRole by mutableStateOf(false)
+    private var isListening by mutableStateOf(false)
+    private var isPreparingModel by mutableStateOf(false)
+    private var isModelDownloaded by mutableStateOf(false)
+    private var isModelLoaded by mutableStateOf(false)
+    private var modelProgress by mutableStateOf(0)
+    private var modelStatus by mutableStateOf("Modelo local no descargado. La app funciona sin él para las órdenes conocidas.")
+    private var feedback by mutableStateOf("JARVIS está listo. Prueba «menea la chapa».")
+    private var voiceStatus by mutableStateOf("El reconocimiento por voz se ejecuta solo si Android ofrece un motor local.")
+    private var speechStatus by mutableStateOf("Comprobando voz offline…")
+
+    private val microphonePermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) startVoiceInput()
+            else {
+                voiceStatus = "Permiso de micrófono denegado."
+                isListening = false
+            }
+        }
+
+    private val assistantRoleLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+            refreshPermissionState()
+            feedback = if (hasAssistantRole) {
+                "JARVIS quedó seleccionado como asistente del sistema."
+            } else {
+                "No se cambió el asistente predeterminado."
+            }
+        }
+
+    private val shizukuPermissionListener =
+        Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+            if (requestCode == ShizukuGateway.PERMISSION_REQUEST_CODE) {
+                refreshPermissionState()
+                feedback = if (grantResult == PackageManager.PERMISSION_GRANTED) {
+                    "Shizuku autorizado. Las habilidades privilegiadas se habilitarán de forma gradual."
+                } else {
+                    "Shizuku no recibió autorización. Las funciones Android normales siguen disponibles."
+                }
+            }
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
         mediaSessionGateway = MediaSessionGateway(this)
-        mediaPlaybackSkill = MediaPlaybackSkill(mediaSessionGateway)
+        appLaunchSkill = AppLaunchSkill(this)
+        mediaPlaybackSkill = MediaPlaybackSkill(mediaSessionGateway, appLaunchSkill)
+        volumeSkill = AudioVolumeSkill(this)
+        speechInput = OnDeviceSpeechInput(this)
+        speechOutput = OfflineSpeechOutput(this) { status ->
+            runOnUiThread { speechStatus = status }
+        }
+
+        modelRepository = LocalModelRepository(this)
+        localAiEngine = LocalAiEngine(this, modelRepository)
+        isModelDownloaded = modelRepository.isDownloaded()
+        if (isModelDownloaded) {
+            modelStatus = "Modelo descargado. Pulsa «Cargar modelo» para iniciar el motor CPU."
+        }
+
+        Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
         refreshPermissionState()
 
         setContent {
             JarvisTheme {
                 JarvisHome(
                     hasNotificationAccess = hasNotificationAccess,
+                    shizukuState = shizukuState,
+                    hasAssistantRole = hasAssistantRole,
+                    isModelDownloaded = isModelDownloaded,
+                    isModelLoaded = isModelLoaded,
+                    isPreparingModel = isPreparingModel,
+                    modelProgress = modelProgress,
+                    modelStatus = modelStatus,
                     feedback = feedback,
+                    voiceStatus = voiceStatus,
+                    speechStatus = speechStatus,
+                    isListening = isListening,
                     onOpenNotificationSettings = {
                         startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                     },
+                    onRequestShizuku = ::requestShizuku,
+                    onRequestAssistantRole = ::requestAssistantRole,
+                    onStartVoiceInput = ::requestVoiceInput,
+                    onCancelVoiceInput = {
+                        speechInput.cancel()
+                        isListening = false
+                        voiceStatus = "Reconocimiento cancelado."
+                    },
+                    onPrepareLocalModel = ::prepareLocalModel,
                     onRunCommand = ::runCommand
                 )
             }
@@ -49,15 +153,156 @@ class MainActivity : ComponentActivity() {
         if (::mediaSessionGateway.isInitialized) refreshPermissionState()
     }
 
+    override fun onDestroy() {
+        if (::speechInput.isInitialized) speechInput.release()
+        if (::speechOutput.isInitialized) speechOutput.release()
+        if (::localAiEngine.isInitialized) {
+            CoroutineScope(Dispatchers.IO).launch { localAiEngine.unload() }
+        }
+        Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
+        activityScope.cancel()
+        super.onDestroy()
+    }
+
     private fun refreshPermissionState() {
         hasNotificationAccess = mediaSessionGateway.hasNotificationAccess()
+        shizukuState = ShizukuGateway.state()
+        hasAssistantRole = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_ASSISTANT)
+        } else {
+            false
+        }
+    }
+
+    private fun requestShizuku() {
+        feedback = ShizukuGateway.requestPermission()
+        if (shizukuState == ShizukuState.NOT_RUNNING) {
+            val launchIntent = packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
+            if (launchIntent != null) startActivity(launchIntent)
+            else startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/")))
+        }
+        refreshPermissionState()
+    }
+
+    private fun requestAssistantRole() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            feedback = "Android no ofrece el rol de asistente del sistema en esta versión."
+            return
+        }
+        val manager = getSystemService(RoleManager::class.java)
+        if (!manager.isRoleAvailable(RoleManager.ROLE_ASSISTANT)) {
+            feedback = "Este dispositivo no expone el rol de asistente mediante RoleManager."
+            return
+        }
+        assistantRoleLauncher.launch(manager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT))
+    }
+
+    private fun requestVoiceInput() {
+        if (!speechInput.isAvailable()) {
+            voiceStatus = "No hay un reconocedor de voz local disponible. JARVIS no recurrirá a la nube."
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            microphonePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            return
+        }
+        startVoiceInput()
+    }
+
+    private fun startVoiceInput() {
+        isListening = true
+        voiceStatus = "Preparando reconocimiento local…"
+        speechInput.start(
+            onReady = { runOnUiThread { voiceStatus = "Escuchando. Habla ahora." } },
+            onResult = { recognized ->
+                runOnUiThread {
+                    voiceStatus = "Te entendí: «$recognized»"
+                    runCommand(recognized)
+                }
+            },
+            onFailure = { error ->
+                runOnUiThread {
+                    voiceStatus = error
+                    feedback = error
+                }
+            },
+            onFinished = { runOnUiThread { isListening = false } }
+        )
+    }
+
+    private fun prepareLocalModel() {
+        if (isPreparingModel || isModelLoaded) return
+
+        activityScope.launch {
+            isPreparingModel = true
+            try {
+                if (!modelRepository.isDownloaded()) {
+                    modelStatus = "Descargando Qwen3 0.6B (aprox. 328 MiB)…"
+                    modelProgress = 0
+                    modelRepository.download { progress ->
+                        activityScope.launch {
+                            modelProgress = progress.percent ?: 0
+                            modelStatus = if (progress.percent != null) {
+                                "Descargando modelo: ${progress.percent}%"
+                            } else {
+                                "Descargados ${progress.downloadedMiB} MiB…"
+                            }
+                        }
+                    }
+                    isModelDownloaded = modelRepository.isDownloaded()
+                }
+
+                modelStatus = "Cargando el modelo en CPU. La primera carga puede tardar unos segundos…"
+                localAiEngine.load()
+                isModelLoaded = true
+                modelStatus = "Qwen3 0.6B está cargado localmente. La conversación no necesita internet."
+                feedback = "Modelo local listo."
+            } catch (exception: Exception) {
+                modelStatus = "No pude preparar el modelo: ${exception.message ?: "error desconocido"}."
+                feedback = modelStatus
+            } finally {
+                isPreparingModel = false
+            }
+        }
     }
 
     private fun runCommand(rawCommand: String) {
-        when (CommandRouter.route(rawCommand)) {
-            AssistantCommand.PlayMedia -> feedback = mediaPlaybackSkill.execute().message
-            is AssistantCommand.Unknown ->
-                feedback = "Todavía no tengo una habilidad para esa orden. Prueba: «menea la chapa»."
+        when (val command = CommandRouter.route(rawCommand)) {
+            AssistantCommand.PlayMedia -> showSkillResult(mediaPlaybackSkill.execute(MediaAction.PLAY))
+            AssistantCommand.PauseMedia -> showSkillResult(mediaPlaybackSkill.execute(MediaAction.PAUSE))
+            AssistantCommand.NextTrack -> showSkillResult(mediaPlaybackSkill.execute(MediaAction.NEXT))
+            AssistantCommand.PreviousTrack -> showSkillResult(mediaPlaybackSkill.execute(MediaAction.PREVIOUS))
+            AssistantCommand.VolumeUp -> showSkillResult(volumeSkill.raise())
+            AssistantCommand.VolumeDown -> showSkillResult(volumeSkill.lower())
+            is AssistantCommand.OpenApp -> showSkillResult(appLaunchSkill.execute(command.appName))
+            is AssistantCommand.Unknown -> askLocalModel(rawCommand)
+        }
+    }
+
+    private fun showSkillResult(result: SkillResult) {
+        feedback = result.message
+        if (result.success) speechOutput.speak(result.message)
+    }
+
+    private fun askLocalModel(prompt: String) {
+        if (!localAiEngine.isLoaded) {
+            feedback = if (isModelDownloaded) {
+                "El modelo está descargado, pero falta cargarlo desde la sección de IA local."
+            } else {
+                "No reconozco esa orden todavía. Las órdenes básicas funcionan sin IA; descarga el modelo para conversar offline."
+            }
+            return
+        }
+
+        activityScope.launch {
+            feedback = "Pensando localmente…"
+            try {
+                val answer = localAiEngine.respond(prompt)
+                feedback = answer
+                speechOutput.speak(answer)
+            } catch (exception: Exception) {
+                feedback = "El modelo local tuvo un problema: ${exception.message ?: "error desconocido"}."
+            }
         }
     }
 }

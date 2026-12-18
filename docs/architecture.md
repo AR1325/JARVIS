@@ -1,66 +1,87 @@
-# Architecture
+# Arquitectura de JARVIS
 
-## Product shape
+## Objetivo
 
-JARVIS is an Android-resident, local-first personal assistant for the Galaxy A55. The phone is the execution target; a Dell host or cloud inference service is not required for normal operation.
+JARVIS vive y ejecuta sus capacidades en el Galaxy A55. No requiere la Dell, un servidor doméstico ni inferencia en la nube para el funcionamiento previsto.
 
-## Runtime pipeline
+## Flujo principal
 
-`Input → Command Router → Skill Registry → Platform Adapter → Action Result → Response`
+Entrada de voz/texto → Router → Skill Registry → Adaptador Android → Verificación → Respuesta
 
-Two routes share the same skill interface:
+Dos caminos:
 
-- Deterministic route: known phrases map directly to a skill, without invoking an LLM.
-- Conversational route: an on-device LLM interprets ambiguous instructions and proposes structured tool calls. The skill layer validates every call before execution.
+1. Ruta determinista: los comandos conocidos se convierten en una habilidad concreta sin invocar el LLM.
+2. Ruta conversacional: el modelo local responde preguntas y entiende contexto. En esta alpha no puede invocar acciones; esa autorización requerirá una futura capa de herramientas tipadas y confirmación.
 
-The model must never receive raw shell access. It may request only registered skills with typed arguments and explicit permission checks.
+El LLM nunca tendrá acceso libre a comandos shell. Solo podrá solicitar habilidades registradas, con argumentos validados y permisos explícitos.
 
-## Planned components
+## Módulos actuales
 
-### Voice
-- Wake-word detection: evaluate sherpa-onnx keyword spotting and dedicated wake-word models.
-- Speech-to-text: evaluate sherpa-onnx streaming ASR with Spanish models.
-- VAD: local voice activity detection to avoid processing silence.
-- TTS: local speech output; Android TTS may be an optional fallback.
-- Background activation: validate Android VoiceInteractionService and Android 17 audio rules on the physical SM-A556E.
+### Entrada y salida de voz
 
-### Reasoning
-- Runtime candidate: LiteRT-LM.
-- First model candidate: a small instruction-tuned model around 1B parameters, quantized for mobile.
-- Load the LLM on demand; keep wake-word detection small and independent.
-- Model assets are downloaded separately and stored locally, never bundled into the APK.
+- OnDeviceSpeechInput: pulsar-para-hablar con SpeechRecognizer.createOnDeviceSpeechRecognizer.
+- No se permite fallback silencioso a reconocimiento cloud.
+- La disponibilidad y el idioma offline dependen del motor de voz del sistema.
+- OfflineSpeechOutput: selecciona una voz española instalada que no requiere conexión.
+- VoiceInteractionService: permite que el usuario registre JARVIS como asistente del sistema. No implementa todavía la palabra personalizada «Jarvis».
 
-### Skills
-Each skill exposes a narrow contract and returns a structured result. Initial skill:
-- `MediaPlaybackSkill`: issue Play to an active Android media session.
+### Inteligencia local
 
-Planned: pause/resume/skip, app launch, timers, notes, device diagnostics, notification actions, and user-defined routines.
+- Runtime: LiteRT-LM Android 0.18.0.
+- Modelo candidato inicial: Qwen3 0.6B INT4, CPU.
+- El archivo se descarga a filesDir/models/jarvis, no se empaqueta en el APK.
+- La descarga usa una revisión fija de Hugging Face, archivo temporal, comprobación de tamaño mínimo y renombrado final.
+- El runtime mantiene un Engine y una Conversation serializados con Mutex.
+- El LLM no ejecuta herramientas en esta alpha.
 
-### Android adapters
-1. Public Android APIs first.
-2. NotificationListenerService for user-authorized media-session discovery.
-3. Shizuku only for capabilities that require shell/ADB identity.
-4. AccessibilityService only when no supported API exists and the user explicitly enables it.
+### Habilidades deterministas
 
-Shizuku is not an always-on service manager or a microphone permission bypass. Core assistant operation must survive when Shizuku is stopped.
+- MediaPlaybackSkill: Play/Pause/Next/Previous en una sesión multimedia activa.
+- AudioVolumeSkill: subir y bajar volumen multimedia.
+- AppLaunchSkill: abrir una app a partir de su etiqueta visible.
+- CommandRouter: normaliza español, mayúsculas, puntuación y tildes.
 
-## Permission and safety model
-- Request sensitive permissions only when a feature is enabled.
-- Explain each special access.
-- Never perform hidden audio capture.
-- Destructive, financial, messaging, device-admin and security-sensitive actions require confirmation.
-- Never execute arbitrary model-generated shell commands.
-- Verify action results instead of assuming an intent succeeded.
+### Multimedia
 
-## Current implementation
-The initial foundation contains a Compose dashboard, deterministic Spanish command router, notification-listener onboarding, and a MediaSession gateway that sends Play to a discovered controller.
+Se usa MediaSessionManager y MediaController, con acceso del usuario a NotificationListenerService. Shizuku no es necesario para reproducir o pausar un reproductor compatible.
 
-Not implemented yet: wake word, microphone capture, speech recognition, TTS, LLM inference, Shizuku actions, persistent memory, or a complete skill registry.
+La orden se considera enviada, no confirmada como reproducción real, hasta que podamos comprobar el estado posterior de la sesión.
 
-## Platform baseline
-- SDK compile/target 36; min SDK 26. The physical A55 runs Android 17, but API 37 is still documented by Google as a preview SDK, so the initial build stays on stable API 36. Upgrade compile/target SDK after API 37 reaches the appropriate stable release channel.
-- Android Gradle Plugin 9.5.3; Gradle 9.6.0.
-- AGP built-in Kotlin with Compose compiler plugin 2.5.0.
-- Compose BOM 2026.12.00; Activity Compose 1.13.0; Core KTX 1.20.0.
+### Privilegios
 
-The A55 is the performance and background-behavior test device. Desktop builds are not a substitute for device validation.
+Orden recomendado:
+
+1. APIs públicas de Android.
+2. NotificationListenerService y otras integraciones que el usuario autorice.
+3. Shizuku para capacidades con identidad ADB.
+4. AccessibilityService solo cuando no exista API mejor y el usuario lo habilite expresamente.
+
+Shizuku es opcional y no sustituye los permisos de micrófono, no mantiene JARVIS vivo por sí solo y no proporciona root cuando se inicia por depuración inalámbrica.
+
+## Seguridad y permisos
+
+- Solicitar permisos solo al activar la función correspondiente.
+- Explicar cada acceso especial.
+- Nunca capturar audio ocultamente.
+- Las operaciones destructivas, financieras, de mensajería, seguridad o administración necesitarán confirmación.
+- No ejecutar shell arbitrario producido por el modelo.
+- Registrar resultado/fracaso de las acciones para poder verificar lo que pasó.
+
+## Pendiente de validar en el A55
+
+- Wake word «Jarvis» con pantalla apagada.
+- Consumo de batería, CPU y falsos positivos.
+- Reinicio del servicio tras Doze, cierre de proceso y reboot.
+- Reconocimiento local español disponible en el firmware.
+- Compatibilidad del detector Sherpa-ONNX y su modelo KWS.
+- Rendimiento, memoria, temperatura y TTFT del Qwen3 en CPU.
+- Sesiones multimedia de SimpMusic y demás reproductores instalados.
+- Estado de Shizuku en Android 17 / One UI 9.
+
+## Toolchain
+
+- AGP 9.5.0; Gradle 9.6.0.
+- Kotlin Compose plugin 2.5.0.
+- Compose BOM 2026.12.00.
+- compileSdk API 37 minor 2; targetSdk 36; minSdk26.
+- Dependencias locales de modelo no se incluyen en el APK.

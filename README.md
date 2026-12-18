@@ -1,73 +1,61 @@
 # JARVIS
 
-**A local-first personal assistant for Android.**
+**Asistente personal local para Android.**
 
-JARVIS is being developed as an on-device assistant for the Samsung Galaxy A55. Its purpose is to understand natural language, remember user-approved context, and perform real device actions through explicit, permissioned capabilities.
+JARVIS está diseñado para vivir en el Samsung Galaxy A55. Su objetivo es comprender instrucciones en lenguaje natural, conversar offline y ejecutar acciones verificables mediante capacidades Android explícitas.
 
-## Product principles
+## Principios
 
-- **Local-first:** voice processing, reasoning, and memory should work without a cloud account.
-- **Action-oriented:** use deterministic skills for known commands; use the local language model for ambiguity, context, and multi-step planning.
-- **Android-native first:** prefer supported Android APIs and system integrations.
-- **Shizuku when needed:** use its ADB-level bridge only for operations that genuinely require it. Shizuku is optional and must never be required for core voice or media functions.
-- **Transparent and safe:** show permission state, explain failures, and request confirmation before destructive or sensitive actions.
-- **Battery-aware:** wake-word detection must be lightweight; load the language model only when a request needs it.
+- **Local-first:** voz, razonamiento y memoria deben funcionar sin cuenta ni servicio de IA en la nube.
+- **Acciones deterministas primero:** las órdenes conocidas usan habilidades nativas rápidas; el modelo local atiende conversación y solicitudes ambiguas.
+- **Android nativo primero:** usar APIs oficiales antes de pedir privilegios adicionales.
+- **Shizuku opcional:** únicamente para operaciones que realmente necesiten identidad ADB; nunca debe ser requisito para las funciones básicas.
+- **Seguro y verificable:** el modelo no recibe una consola libre ni puede inventar que una acción se completó.
+- **Eficiencia:** detección de palabra de activación ligera; cargar el LLM solo cuando se necesita.
 
-## Target device
+## Dispositivo objetivo
 
-- Samsung Galaxy A55 (SM-A556E)
-- Android 17 / One UI 9 runtime test device
-- Initial compile/target SDK: Android 16 (API 36), the stable SDK baseline; Android 17 (API 37) remains a preview SDK in the current developer channel.
-- 8 GB physical RAM
+- Samsung Galaxy A55 (SM-A556E), 8 GB RAM.
+- Android 17 / One UI 9 como dispositivo de prueba.
+- compileSdk: Android API 37.2 para satisfacer dependencias actuales de Compose.
+- targetSdk: API 36 para no adoptar cambios de comportamiento de API 37 antes de probarlos en el A55.
+- minSdk: 26.
 
-The app should remain useful when model assets are not downloaded and when Shizuku is unavailable.
+## Qué incluye esta alpha
 
-## First milestone: Android foundation
+- Aplicación Android nativa con Jetpack Compose.
+- Router determinista en español para música, volumen y apertura de aplicaciones.
+- Control multimedia mediante MediaSession y NotificationListenerService.
+- Reconocimiento de voz pulsar-para-hablar, solo mediante el reconocedor local del sistema cuando está disponible.
+- Síntesis de voz con una voz española instalada que no requiera red.
+- Registro como asistente Android mediante VoiceInteractionService.
+- Estado y solicitud de permisos Shizuku.
+- Descarga opcional y carga CPU de Qwen3 0.6B INT4 mediante LiteRT-LM.
 
-The initial prototype establishes:
+## Límites que esta alpha declara
 
-1. A native Android application shell.
-2. A deterministic Spanish command router.
-3. A first media skill for issuing Play to an active Android media session.
-4. A notification-listener onboarding path for media-session discovery.
-5. An explicit architecture boundary for future voice, local-model, memory, and Shizuku adapters.
+- La frase personalizada «Jarvis» todavía no está escuchándose en segundo plano. La app puede registrarse como asistente del sistema, pero falta integrar y validar el detector local de palabra de activación.
+- El reconocimiento de voz actual es pulsar-para-hablar y depende de que Android tenga un reconocedor offline configurado para español.
+- El modelo local ofrece conversación. Todavía no recibe autorización para ejecutar herramientas; las acciones del teléfono pasan por el router y habilidades deterministas.
+- Shizuku se conecta y muestra su estado, pero las habilidades privilegiadas aún no están activadas.
+- No se garantiza que Android/Samsung mantenga un servicio de micrófono indefinidamente; la escucha continua requiere pruebas físicas con pantalla apagada, Doze y reinicios.
 
-The first prototype does **not** claim to provide always-on wake-word detection or offline LLM inference yet. Those will be integrated and tested as separate milestones on the physical A55.
+## Modelo local
 
-## Planned architecture
-
-`Audio / Text Input → Intent Router → Skill Registry → Permissioned Android Adapters → Verified Result → Voice / UI Response`
-
-Planned components:
-
-- Wake-word and speech pipeline: sherpa-onnx (candidate)
-- On-device language model runtime: LiteRT-LM (candidate)
-- Device automation: Android APIs, MediaSession, NotificationListenerService, and optional Shizuku
-- Local memory: Room / SQLite
-- UI: Jetpack Compose
-
-Technology choices are recorded in `docs/architecture.md` and must be validated on the target device before being treated as final.
+La app permite descargar un archivo LiteRT-LM de aproximadamente 328 MiB desde Hugging Face. Usa una revisión fijada del export INT4 de Qwen3 0.6B, cargada por LiteRT-LM en CPU. El modelo no se empaqueta en el APK. Tras la descarga, la conversación no necesita internet.
 
 ## Build
 
-Requirements: JDK 17 or newer and Android SDK Platform 36.
+Requisitos: JDK 17 o 21, Android SDK Platform 37 (minor API 2), Build Tools 37.0.0.
 
-Linux / macOS:
-```bash
-./gradlew testDebugUnitTest assembleDebug
-```
+Comando de compilación: ./gradlew --no-daemon testDebugUnitTest assembleDebug
 
-Windows:
-```bat
-gradlew.bat testDebugUnitTest assembleDebug
-```
+El APK de depuración se genera en app/build/outputs/apk/debug/app-debug.apk. GitHub Actions también publica el APK como artefacto al completar correctamente la compilación.
 
-The debug APK is generated at `app/build/outputs/apk/debug/app-debug.apk`.
+## Rama activa
 
-## Project status
+Desarrollo en feature/android-foundation. La rama main se mantiene intacta hasta que la alpha compile y pase revisión.
 
-Early development. The current alpha is a foundation prototype; voice activation and local LLM inference are not integrated yet.
+## Licencia
 
-## License
-
-Not decided yet. Do not assume this repository grants permission to redistribute third-party code or models. Third-party components retain their own licenses.
+La licencia del proyecto aún no está decidida. Los modelos y dependencias conservan sus propias licencias.

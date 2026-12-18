@@ -15,8 +15,35 @@ class CommandRouterTest {
     }
 
     @Test
-    fun accentsAreNormalized() {
+    fun accentsAndCommonSpanishPhrasesAreNormalized() {
         assertEquals(AssistantCommand.PlayMedia, CommandRouter.route("Pon música"))
+        assertEquals(AssistantCommand.PlayMedia, CommandRouter.route("Ponme algo de música"))
+        assertEquals(AssistantCommand.PauseMedia, CommandRouter.route("Jarvis, pausa la música"))
+    }
+
+    @Test
+    fun nextAndPreviousCommandsAreRecognized() {
+        assertEquals(AssistantCommand.NextTrack, CommandRouter.route("pasa la canción"))
+        assertEquals(AssistantCommand.PreviousTrack, CommandRouter.route("canción anterior"))
+    }
+
+    @Test
+    fun volumeCommandsAreRecognized() {
+        assertEquals(AssistantCommand.VolumeUp, CommandRouter.route("súbele"))
+        assertEquals(AssistantCommand.VolumeDown, CommandRouter.route("bájale"))
+    }
+
+    @Test
+    fun appLaunchCommandExtractsApplicationNameWithoutBreakingLongerPrefix() {
+        assertEquals(AssistantCommand.OpenApp("whatsapp"), CommandRouter.route("abre WhatsApp"))
+        assertEquals(
+            AssistantCommand.OpenApp("spotify"),
+            CommandRouter.route("Jarvis, abre la app Spotify")
+        )
+        assertEquals(
+            AssistantCommand.OpenApp("youtube"),
+            CommandRouter.route("abre aplicacion YouTube")
+        )
     }
 
     @Test
@@ -24,6 +51,14 @@ class CommandRouterTest {
         assertEquals(
             AssistantCommand.Unknown("apaga el teléfono"),
             CommandRouter.route("apaga el teléfono")
+        )
+    }
+
+    @Test
+    fun blankAppNameIsUnknown() {
+        assertEquals(
+            AssistantCommand.Unknown("abre "),
+            CommandRouter.route("abre ")
         )
     }
 }

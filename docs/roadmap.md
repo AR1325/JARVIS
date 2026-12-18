@@ -1,54 +1,53 @@
-# Development roadmap
+# Hoja de ruta
 
-## M0 — Android foundation
+## Alpha 0.2 — Capacidades locales básicas
 
-- [x] Initialize repository and define local-first principles.
-- [x] Create native Android application skeleton.
-- [x] Add deterministic Spanish command routing.
-- [x] Add a media playback skill using Android MediaSession APIs.
-- [x] Add notification-listener onboarding.
-- [ ] Build and install on the Galaxy A55.
-- [ ] Validate Play with the selected player (first candidate: SimpMusic).
+- [x] Base Android Kotlin / Compose.
+- [x] Router determinista español.
+- [x] Reproducción, pausa, siguiente y anterior vía MediaSession.
+- [x] Cambio de volumen multimedia.
+- [x] Apertura de aplicaciones mediante sus etiquetas visibles.
+- [x] Pantalla de permisos de acceso multimedia.
+- [x] Estado y solicitud de permiso Shizuku.
+- [x] Registro de VoiceInteractionService (gesto del asistente).
+- [x] Pulsar-para-hablar con reconocimiento local del sistema.
+- [x] Voz de respuesta solo con TTS español offline instalado.
+- [x] Descarga local y runtime CPU de Qwen3 0.6B INT4 (integración inicial).
+- [ ] CI estable y APK instalable.
+- [ ] Probar MediaSession con SimpMusic y reproductores secundarios.
+- [ ] Medir RAM, latencia, batería y térmicas del LLM en el A55.
 
-## M1 — Voice feasibility spike
+## Alpha 0.3 — Wake word y servicio residente
 
-This is a high-risk milestone. Test it on the physical A55 before expanding features.
+- [ ] Integrar Sherpa-ONNX KWS con modelo local pequeño.
+- [ ] Validar frase «Jarvis» sin «Hey».
+- [ ] Integrar micrófono mediante arquitectura compatible con VoiceInteractionService.
+- [ ] Diseñar servicio en primer plano con notificación visible y manejo de permisos Android 17.
+- [ ] Pruebas con pantalla apagada, bloqueo, Doze, ahorro de batería y reboot.
+- [ ] Medir consumo inactivo y falsos positivos en español y ruido ambiente.
 
-- [ ] Integrate a lightweight local wake-word detector.
-- [ ] Measure idle CPU, battery drain and false activations.
-- [ ] Test the custom phrase "Jarvis", not only "Hey Jarvis".
-- [ ] Test screen-off, lock screen, Doze, battery optimization and reboot behavior.
-- [ ] Evaluate Android VoiceInteractionService as the supported assistant entry point.
-- [ ] Document One UI / Android 17 restrictions and recovery paths.
+## Alpha 0.4 — Habilidades y herramientas del modelo
 
-## M2 — Offline voice
+- [ ] Registro tipado de habilidades.
+- [ ] Tool calling manual con allowlist.
+- [ ] El modelo propone una acción; JARVIS valida permisos y parámetros antes de ejecutar.
+- [ ] Confirmación para acciones sensibles.
+- [ ] Historial de ejecución y verificación posterior.
 
-- [ ] Add local Spanish speech-to-text.
-- [ ] Add VAD and interruption handling.
-- [ ] Add local speech output.
-- [ ] Measure latency, model size, RAM and thermal behavior.
+## Alpha 0.5 — Shizuku y automatización
 
-## M3 — Local reasoning
+- [ ] Shizuku binder lifecycle y recuperación tras reinicio.
+- [ ] Primeras operaciones ADB allowlisted.
+- [ ] Rutinas y acciones encadenadas.
+- [ ] AccessibilityService solo para flujos sin APIs públicas.
 
-- [ ] Integrate LiteRT-LM behind a model-runtime interface.
-- [ ] Benchmark a 1B-class quantized instruction model on CPU first.
-- [ ] Add typed tool calling and context management.
-- [ ] Keep deterministic skills faster than the LLM path.
+## Alpha 0.6 — Memoria local
 
-## M4 — Device automation
+- [ ] Room para memoria persistente y preferencias aprobadas.
+- [ ] Comandos personalizados.
+- [ ] Contexto entre sesiones.
+- [ ] Exportación/backup local opcional.
 
-- [ ] Add Shizuku connection and permission-state UI.
-- [ ] Implement only explicitly allowlisted operations.
-- [ ] Prefer Android APIs over shell commands.
-- [ ] Add action confirmation, audit log and result verification.
+## Criterios de entrega
 
-## M5 — Memory and routines
-
-- [ ] Add local persistent memory with user-approved facts.
-- [ ] Add custom phrase-to-skill mappings.
-- [ ] Add routines and event triggers.
-- [ ] Add optional local backup/export.
-
-## Release criteria
-
-Every feature needs documented permissions, offline behavior where applicable, failure/recovery states, measured latency/RAM/battery/thermal impact, and an A55 device test.
+Cada capacidad deberá tener permiso documentado, ruta offline cuando aplique, estado de error y recuperación, pruebas automatizadas donde sea posible, y verificación física en el Galaxy A55. Ninguna función se considera lista solo por compilar.

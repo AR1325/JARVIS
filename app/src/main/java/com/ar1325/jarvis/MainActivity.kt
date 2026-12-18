@@ -81,6 +81,24 @@ class MainActivity : ComponentActivity() {
             }
         }
 
+    private val shizukuBinderReceivedListener =
+        Shizuku.OnBinderReceivedListener {
+            runOnUiThread {
+                refreshPermissionState()
+                if (shizukuState == ShizukuState.READY) {
+                    feedback = "Shizuku está conectado y autorizado."
+                }
+            }
+        }
+
+    private val shizukuBinderDeadListener =
+        Shizuku.OnBinderDeadListener {
+            runOnUiThread {
+                refreshPermissionState()
+                feedback = "Shizuku se desconectó. Las habilidades Android normales siguen disponibles."
+            }
+        }
+
     private val shizukuPermissionListener =
         Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
             if (requestCode == ShizukuGateway.PERMISSION_REQUEST_CODE) {
@@ -112,6 +130,8 @@ class MainActivity : ComponentActivity() {
             modelStatus = "Modelo descargado. Pulsa «Cargar modelo» para iniciar el motor CPU."
         }
 
+        Shizuku.addBinderReceivedListenerSticky(shizukuBinderReceivedListener)
+        Shizuku.addBinderDeadListener(shizukuBinderDeadListener)
         Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
         refreshPermissionState()
 
@@ -159,6 +179,8 @@ class MainActivity : ComponentActivity() {
         if (::localAiEngine.isInitialized) {
             CoroutineScope(Dispatchers.IO).launch { localAiEngine.unload() }
         }
+        Shizuku.removeBinderReceivedListener(shizukuBinderReceivedListener)
+        Shizuku.removeBinderDeadListener(shizukuBinderDeadListener)
         Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
         activityScope.cancel()
         super.onDestroy()

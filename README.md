@@ -17,9 +17,10 @@ JARVIS está diseñado para vivir en el Samsung Galaxy A55. Su objetivo es compr
 
 - Samsung Galaxy A55 (SM-A556E), 8 GB RAM.
 - Android 17 / One UI 9 como dispositivo de prueba.
-- compileSdk: Android API 37.2 para satisfacer dependencias actuales de Compose.
-- targetSdk: API 36 para no adoptar cambios de comportamiento de API 37 antes de probarlos en el A55.
+- compileSdk y targetSdk iniciales: Android 15 / API 35 estable para tener un build reproducible.
 - minSdk: 26.
+
+El teléfono objetivo es Android 17. Esta alpha utiliza APIs compatibles con la versión estable del SDK para compilar; las restricciones específicas de Android 17 se validarán físicamente antes de activar la escucha residente.
 
 ## Qué incluye esta alpha
 
@@ -46,15 +47,15 @@ La app permite descargar un archivo LiteRT-LM de aproximadamente 328 MiB desde H
 
 ## Build
 
-Requisitos: JDK 17 o 21, Android SDK Platform 37 (minor API 2), Build Tools 37.0.0.
+Requisitos: JDK 17 o 21, Android SDK Platform 35 y Build Tools 35.0.0.
 
-Comando de compilación: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+Comando: `./gradlew --no-daemon testDebugUnitTest assembleDebug`
 
-El APK de depuración se genera en app/build/outputs/apk/debug/app-debug.apk. GitHub Actions también publica el APK como artefacto al completar correctamente la compilación.
+El APK de depuración se genera en `app/build/outputs/apk/debug/app-debug.apk`. GitHub Actions también publica el APK como artefacto al completar correctamente la compilación.
 
 ## Rama activa
 
-Desarrollo en feature/android-foundation. La rama main se mantiene intacta hasta que la alpha compile y pase revisión.
+Desarrollo en `feature/android-foundation`. La rama `main` se mantiene intacta hasta que la alpha compile y pase revisión.
 
 ## Licencia
 

@@ -483,9 +483,9 @@ class MainActivity : ComponentActivity() {
             .setAction(JarvisWakeWordService.ACTION_START)
 
         try {
+            isWakeWordEnabled = false
+            wakeWordStatus = "Android está iniciando el servicio y preparando Sherpa-ONNX…"
             ContextCompat.startForegroundService(this, serviceIntent)
-            isWakeWordEnabled = true
-            wakeWordStatus = "Iniciando servicio de escucha local…"
             feedback = "JARVIS está preparando la detección de «Jarvis»."
         } catch (exception: RuntimeException) {
             isWakeWordEnabled = false
@@ -531,6 +531,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun runCommand(rawCommand: String) {
+        feedback = "Procesando orden…"
         when (val command = CommandRouter.route(rawCommand)) {
             AssistantCommand.PlayMedia -> showSkillResult(mediaPlaybackSkill.execute(MediaAction.PLAY))
             AssistantCommand.PauseMedia -> showSkillResult(mediaPlaybackSkill.execute(MediaAction.PAUSE))

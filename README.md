@@ -73,3 +73,8 @@ Desarrollo en feature/android-foundation. La rama main se mantiene intacta hasta
 ## Licencia
 
 La licencia del proyecto aún no está decidida. Los modelos y dependencias conservan sus propias licencias.
+
+
+## Interfaz y diagnóstico alpha05
+
+La pantalla principal usa un hilo de chat y un cajón lateral para herramientas. Las superficies tienen un acabado acrílico translúcido inspirado en Liquid Glass, adaptado a Jetpack Compose y Android. La escucha continua conserva los errores de inicialización en el estado visible y en una notificación descartable para que un fallo del detector no desaparezca sin explicación.

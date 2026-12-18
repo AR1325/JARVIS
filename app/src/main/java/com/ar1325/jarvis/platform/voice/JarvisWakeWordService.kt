@@ -17,6 +17,7 @@ import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.util.Log
 import com.ar1325.jarvis.MainActivity
 import com.ar1325.jarvis.R
 import com.ar1325.jarvis.core.commands.AssistantCommand
@@ -54,6 +55,7 @@ class JarvisWakeWordService : Service() {
         const val EXTRA_RUNNING = "running"
         const val EXTRA_STATUS = "status"
 
+        private const val TAG = "JarvisWakeWord"
         private const val CHANNEL_ID = "jarvis_wake_word"
         private const val NOTIFICATION_ID = 7301
         private const val SAMPLE_RATE = 16_000
@@ -71,6 +73,7 @@ class JarvisWakeWordService : Service() {
     @Volatile private var isSpotting = false
     @Volatile private var isWaitingForCommand = false
     @Volatile private var isDestroyed = false
+    @Volatile private var terminalFailure = false
 
     @Volatile private var audioRecord: AudioRecord? = null
     private var spottingThread: Thread? = null
@@ -90,18 +93,38 @@ class JarvisWakeWordService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            stopSelf()
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        if (intent?.action != ACTION_START) {
+            stopSelf(startId)
             return START_NOT_STICKY
         }
 
-        promoteToForeground("Preparando detector local…")
-        startKeywordSpotting()
-        return START_STICKY
+        return try {
+            promoteToForeground("Preparando detector local…")
+            startKeywordSpotting()
+            START_NOT_STICKY
+        } catch (exception: SecurityException) {
+            failAndStop(
+                "Android rechazó el acceso al micrófono. Revisa los permisos de micrófono y notificaciones.",
+                exception,
+                startId
+            )
+            START_NOT_STICKY
+        } catch (exception: RuntimeException) {
+            failAndStop(
+                "No pude iniciar el servicio de escucha: ${exception.message ?: exception.javaClass.simpleName}.",
+                exception,
+                startId
+            )
+            START_NOT_STICKY
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun buildNotification(message: String): Notification {
+    private fun buildNotification(message: String, failed: Boolean = false): Notification {
         val stopIntent = Intent(this, JarvisWakeWordService::class.java).apply {
             action = ACTION_STOP
         }
@@ -121,15 +144,28 @@ class JarvisWakeWordService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_jarvis)
-            .setContentTitle("JARVIS · Palabra de activación")
+            .setContentTitle(if (failed) "JARVIS · Error de activación" else "JARVIS · Palabra de activación")
             .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setContentIntent(contentPendingIntent)
-            .setOngoing(true)
+            .setOngoing(!failed)
             .setOnlyAlertOnce(true)
-            .addAction(R.drawable.ic_jarvis, "Detener", stopPendingIntent)
-            .build()
+
+        if (!failed) {
+            val stopIntent = Intent(this, JarvisWakeWordService::class.java).apply {
+                action = ACTION_STOP
+            }
+            val stopPendingIntent = PendingIntent.getService(
+                this,
+                7302,
+                stopIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            builder.addAction(R.drawable.ic_jarvis, "Detener", stopPendingIntent)
+        }
+        return builder.build()
     }
 
     private fun promoteToForeground(message: String) {
@@ -152,6 +188,29 @@ class JarvisWakeWordService : Service() {
         publishStatus()
     }
 
+    private fun failAndStop(message: String, cause: Throwable? = null, startId: Int? = null) {
+        if (terminalFailure || isDestroyed) return
+        terminalFailure = true
+        isSpotting = false
+        isWaitingForCommand = false
+        WakeWordRuntimeState.isRunning = false
+        WakeWordRuntimeState.status = message
+        Log.e(TAG, message, cause)
+
+        mainHandler.post {
+            if (isDestroyed) return@post
+            if (foregroundStartedForFailure()) {
+                stopForeground(STOP_FOREGROUND_DETACH)
+                getSystemService(NotificationManager::class.java)
+                    .notify(NOTIFICATION_ID, buildNotification(message, failed = true))
+            }
+            publishStatus()
+            if (startId != null) stopSelf(startId) else stopSelf()
+        }
+    }
+
+    private fun foregroundStartedForFailure(): Boolean = true
+
     private fun startKeywordSpotting() {
         if (isDestroyed || isSpotting || isWaitingForCommand) return
         if (!modelRepository.isDownloaded()) {
@@ -163,7 +222,6 @@ class JarvisWakeWordService : Service() {
         }
 
         isSpotting = true
-        WakeWordRuntimeState.isRunning = true
         WakeWordRuntimeState.status = "Cargando el detector local…"
         updateNotification(WakeWordRuntimeState.status)
 
@@ -172,9 +230,25 @@ class JarvisWakeWordService : Service() {
             var stream: com.k2fsa.sherpa.onnx.OnlineStream? = null
             var recorder: AudioRecord? = null
             var wakeWordDetected = false
+            var stage = "validar los archivos del detector"
 
             try {
                 val directory = modelRepository.modelDirectory()
+                val requiredFiles = listOf(
+                    WakeWordModelRepository.ENCODER,
+                    WakeWordModelRepository.DECODER,
+                    WakeWordModelRepository.JOINER,
+                    WakeWordModelRepository.TOKENS,
+                    WakeWordModelRepository.KEYWORDS
+                )
+                requiredFiles.forEach { name ->
+                    val file = File(directory, name)
+                    check(file.isFile && file.canRead() && file.length() > 8L) {
+                        "No se puede leer el archivo $name."
+                    }
+                }
+
+                stage = "inicializar Sherpa-ONNX"
                 val modelConfig = OnlineModelConfig(
                     transducer = OnlineTransducerModelConfig(
                         encoder = File(directory, WakeWordModelRepository.ENCODER).absolutePath,
@@ -201,6 +275,7 @@ class JarvisWakeWordService : Service() {
                 spotter = KeywordSpotter(config = kwsConfig)
                 stream = spotter.createStream()
 
+                stage = "abrir el micrófono a 16 kHz"
                 val minimumBuffer = AudioRecord.getMinBufferSize(
                     SAMPLE_RATE,
                     CHANNEL_CONFIG,
@@ -224,10 +299,16 @@ class JarvisWakeWordService : Service() {
 
                 audioRecord = recorder
                 if (isDestroyed || !isSpotting) return@thread
+                stage = "activar la captura del micrófono"
                 recorder.startRecording()
+                if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                    throw IllegalStateException("Android no confirmó el inicio de la captura de audio.")
+                }
+                WakeWordRuntimeState.isRunning = true
                 WakeWordRuntimeState.status = "Escuchando «Jarvis» sin conexión."
                 mainHandler.post { updateNotification(WakeWordRuntimeState.status) }
 
+                stage = "procesar el audio del micrófono"
                 val buffer = ShortArray(SAMPLE_RATE / 10)
                 while (isSpotting && !isDestroyed) {
                     val count = recorder.read(buffer, 0, buffer.size)
@@ -258,17 +339,19 @@ class JarvisWakeWordService : Service() {
                     }
                     if (wakeWordDetected) break
                 }
+            } catch (linkage: LinkageError) {
+                if (!isDestroyed) {
+                    failAndStop(
+                        "No se pudo cargar la librería nativa de Sherpa-ONNX (${linkage.javaClass.simpleName}).",
+                        linkage
+                    )
+                }
             } catch (exception: Exception) {
                 if (!isDestroyed) {
-                    WakeWordRuntimeState.status =
-                        "Detector detenido: ${exception.message ?: "error desconocido"}."
-                    WakeWordRuntimeState.isRunning = false
-                    mainHandler.post {
-                        if (!isDestroyed) {
-                            updateNotification(WakeWordRuntimeState.status)
-                            stopSelf()
-                        }
-                    }
+                    failAndStop(
+                        "Detector detenido al $stage: ${exception.message ?: exception.javaClass.simpleName}.",
+                        exception
+                    )
                 }
             } finally {
                 isSpotting = false
@@ -279,7 +362,7 @@ class JarvisWakeWordService : Service() {
                 runCatching { spotter?.release() }
             }
 
-            if (wakeWordDetected && !isDestroyed) {
+            if (wakeWordDetected && !isDestroyed && !terminalFailure) {
                 mainHandler.post {
                     if (!isDestroyed) onWakeWordDetected()
                 }
@@ -392,7 +475,7 @@ class JarvisWakeWordService : Service() {
     private fun resumeWakeWordAfterResponse() {
         // Give offline TTS time to finish before reopening the microphone.
         mainHandler.postDelayed({
-            if (!isDestroyed) startKeywordSpotting()
+            if (!isDestroyed && !terminalFailure) startKeywordSpotting()
         }, 3_500L)
     }
 
@@ -422,7 +505,10 @@ class JarvisWakeWordService : Service() {
         isDestroyed = true
         isSpotting = false
         WakeWordRuntimeState.isRunning = false
-        WakeWordRuntimeState.status = "Escucha de activación detenida."
+        if (!terminalFailure) {
+            WakeWordRuntimeState.isRunning = false
+            WakeWordRuntimeState.status = "Escucha de activación detenida."
+        }
 
         val recorderToStop = audioRecord
         audioRecord = null
@@ -436,9 +522,12 @@ class JarvisWakeWordService : Service() {
 
         spottingThread?.interrupt()
         mainHandler.removeCallbacksAndMessages(null)
-        WakeWordRuntimeState.status = "Escucha de activación detenida."
         publishStatus()
-        stopForeground(STOP_FOREGROUND_REMOVE)
+        if (terminalFailure) {
+            stopForeground(STOP_FOREGROUND_DETACH)
+        } else {
+            stopForeground(STOP_FOREGROUND_REMOVE)
+        }
         super.onDestroy()
     }
 }

@@ -71,7 +71,7 @@ class MainActivity : ComponentActivity() {
             .daemon(false)
             .processNameSuffix("jarvis")
             .debuggable(false)
-            .version(2)
+            .version(3)
     }
 
     private var hasNotificationAccess by mutableStateOf(false)

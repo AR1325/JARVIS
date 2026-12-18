@@ -42,6 +42,8 @@ fun JarvisHome(
     hasNotificationAccess: Boolean,
     shizukuState: ShizukuState,
     hasAssistantRole: Boolean,
+    isShizukuServiceConnected: Boolean,
+    shizukuDiagnostics: String,
     isModelDownloaded: Boolean,
     isModelLoaded: Boolean,
     isPreparingModel: Boolean,
@@ -229,6 +231,11 @@ fun JarvisHome(
                     shizukuLabel.uppercase(),
                     if (shizukuState == ShizukuState.READY) Accent else Color(0xFFFFC46B)
                 )
+                StatusPill(
+                    if (isShizukuServiceConnected) "USER SERVICE ACTIVO" else "USER SERVICE INACTIVO",
+                    if (isShizukuServiceConnected) Accent else Muted
+                )
+                Text(shizukuDiagnostics, color = Color.White, fontSize = 11.sp, lineHeight = 16.sp)
                 Text(
                     "Shizuku es opcional. Las habilidades Android normales siguen funcionando sin él.",
                     color = Muted,
@@ -245,7 +252,7 @@ fun JarvisHome(
                 ) {
                     Text(
                         when (shizukuState) {
-                            ShizukuState.READY -> "REVISAR SHIZUKU"
+                            ShizukuState.READY -> if (isShizukuServiceConnected) "SERVICIO CONECTADO" else "CONECTAR USER SERVICE"
                             ShizukuState.PERMISSION_REQUIRED -> "SOLICITAR PERMISO"
                             ShizukuState.NOT_RUNNING -> "INICIAR / ABRIR SHIZUKU"
                             ShizukuState.UNSUPPORTED -> "ACTUALIZAR SHIZUKU"

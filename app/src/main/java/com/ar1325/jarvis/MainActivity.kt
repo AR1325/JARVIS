@@ -2,11 +2,14 @@ package com.ar1325.jarvis
 
 import android.Manifest
 import android.app.role.RoleManager
+import android.content.ComponentName
 import android.content.Intent
+import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.IBinder
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -24,6 +27,8 @@ import com.ar1325.jarvis.platform.ai.LocalAiEngine
 import com.ar1325.jarvis.platform.ai.LocalModelRepository
 import com.ar1325.jarvis.platform.media.MediaAction
 import com.ar1325.jarvis.platform.media.MediaSessionGateway
+import com.ar1325.jarvis.platform.shizuku.IJarvisUserService
+import com.ar1325.jarvis.platform.shizuku.JarvisUserService
 import com.ar1325.jarvis.platform.shizuku.ShizukuGateway
 import com.ar1325.jarvis.platform.shizuku.ShizukuState
 import com.ar1325.jarvis.platform.voice.OfflineSpeechOutput
@@ -48,10 +53,24 @@ class MainActivity : ComponentActivity() {
     private lateinit var localAiEngine: LocalAiEngine
 
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var shizukuBindRequested = false
+    private var remoteShizukuService: IJarvisUserService? = null
+
+    private val shizukuUserServiceArgs by lazy(LazyThreadSafetyMode.NONE) {
+        Shizuku.UserServiceArgs(
+            ComponentName(packageName, JarvisUserService::class.java.name)
+        )
+            .daemon(false)
+            .processNameSuffix("jarvis")
+            .debuggable(false)
+            .version(2)
+    }
 
     private var hasNotificationAccess by mutableStateOf(false)
     private var shizukuState by mutableStateOf(ShizukuState.NOT_RUNNING)
     private var hasAssistantRole by mutableStateOf(false)
+    private var isShizukuServiceConnected by mutableStateOf(false)
+    private var shizukuDiagnostics by mutableStateOf("El servicio privilegiado aún no está enlazado.")
     private var isListening by mutableStateOf(false)
     private var isPreparingModel by mutableStateOf(false)
     private var isModelDownloaded by mutableStateOf(false)
@@ -87,6 +106,7 @@ class MainActivity : ComponentActivity() {
                 refreshPermissionState()
                 if (shizukuState == ShizukuState.READY) {
                     feedback = "Shizuku está conectado y autorizado."
+                    bindShizukuUserService()
                 }
             }
         }
@@ -95,19 +115,56 @@ class MainActivity : ComponentActivity() {
         Shizuku.OnBinderDeadListener {
             runOnUiThread {
                 refreshPermissionState()
+                remoteShizukuService = null
+                shizukuBindRequested = false
+                isShizukuServiceConnected = false
+                shizukuDiagnostics = "Shizuku se desconectó."
                 feedback = "Shizuku se desconectó. Las habilidades Android normales siguen disponibles."
             }
         }
+
+    private val shizukuUserServiceConnection = object : ServiceConnection {
+        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            if (service == null || !service.isBinderAlive) {
+                shizukuBindRequested = false
+                isShizukuServiceConnected = false
+                shizukuDiagnostics = "Shizuku devolvió un binder inválido."
+                return
+            }
+
+            val remote = IJarvisUserService.Stub.asInterface(service)
+            remoteShizukuService = remote
+            shizukuBindRequested = false
+            isShizukuServiceConnected = true
+            shizukuDiagnostics = "Servicio conectado. Consultando identidad remota…"
+
+            activityScope.launch(Dispatchers.IO) {
+                val result = runCatching { remote.getRuntimeInfo() }
+                    .getOrElse { "El servicio respondió con error: ${it.message ?: "error remoto"}." }
+                kotlinx.coroutines.withContext(Dispatchers.Main) {
+                    if (!isDestroyed) shizukuDiagnostics = result
+                }
+            }
+        }
+
+        override fun onServiceDisconnected(name: ComponentName?) {
+            remoteShizukuService = null
+            shizukuBindRequested = false
+            isShizukuServiceConnected = false
+            shizukuDiagnostics = "El UserService se desconectó."
+        }
+    }
 
     private val shizukuPermissionListener =
         Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
             if (requestCode == ShizukuGateway.PERMISSION_REQUEST_CODE) {
                 refreshPermissionState()
                 feedback = if (grantResult == PackageManager.PERMISSION_GRANTED) {
-                    "Shizuku autorizado. Las habilidades privilegiadas se habilitarán de forma gradual."
+                    "Shizuku autorizado. Enlazando el UserService seguro…"
                 } else {
                     "Shizuku no recibió autorización. Las funciones Android normales siguen disponibles."
                 }
+                if (grantResult == PackageManager.PERMISSION_GRANTED) bindShizukuUserService()
             }
         }
 
@@ -141,6 +198,8 @@ class MainActivity : ComponentActivity() {
                     hasNotificationAccess = hasNotificationAccess,
                     shizukuState = shizukuState,
                     hasAssistantRole = hasAssistantRole,
+                    isShizukuServiceConnected = isShizukuServiceConnected,
+                    shizukuDiagnostics = shizukuDiagnostics,
                     isModelDownloaded = isModelDownloaded,
                     isModelLoaded = isModelLoaded,
                     isPreparingModel = isPreparingModel,
@@ -179,6 +238,13 @@ class MainActivity : ComponentActivity() {
         if (::localAiEngine.isInitialized) {
             CoroutineScope(Dispatchers.IO).launch { localAiEngine.unload() }
         }
+        if (shizukuBindRequested || isShizukuServiceConnected) {
+            runCatching {
+                Shizuku.unbindUserService(shizukuUserServiceArgs, shizukuUserServiceConnection, true)
+            }
+        }
+        remoteShizukuService = null
+        isShizukuServiceConnected = false
         Shizuku.removeBinderReceivedListener(shizukuBinderReceivedListener)
         Shizuku.removeBinderDeadListener(shizukuBinderDeadListener)
         Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
@@ -197,13 +263,39 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun requestShizuku() {
-        feedback = ShizukuGateway.requestPermission()
-        if (shizukuState == ShizukuState.NOT_RUNNING) {
-            val launchIntent = packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
-            if (launchIntent != null) startActivity(launchIntent)
-            else startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/")))
-        }
         refreshPermissionState()
+        when (shizukuState) {
+            ShizukuState.READY -> bindShizukuUserService()
+            ShizukuState.PERMISSION_REQUIRED -> feedback = ShizukuGateway.requestPermission()
+            ShizukuState.NOT_RUNNING -> {
+                feedback = ShizukuGateway.requestPermission()
+                val launchIntent = packageManager.getLaunchIntentForPackage("moe.shizuku.privileged.api")
+                if (launchIntent != null) startActivity(launchIntent)
+                else startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://shizuku.rikka.app/download/")))
+            }
+            ShizukuState.UNSUPPORTED -> feedback = ShizukuGateway.requestPermission()
+            ShizukuState.ERROR -> feedback = ShizukuGateway.requestPermission()
+        }
+    }
+
+    private fun bindShizukuUserService() {
+        if (isShizukuServiceConnected || shizukuBindRequested) return
+        if (ShizukuGateway.state() != ShizukuState.READY) {
+            feedback = "Shizuku debe estar iniciado y autorizado antes de enlazar su servicio."
+            refreshPermissionState()
+            return
+        }
+
+        shizukuBindRequested = true
+        shizukuDiagnostics = "Solicitando el UserService de JARVIS…"
+        try {
+            Shizuku.bindUserService(shizukuUserServiceArgs, shizukuUserServiceConnection)
+            feedback = "Conectando el servicio privilegiado de JARVIS."
+        } catch (exception: RuntimeException) {
+            shizukuBindRequested = false
+            shizukuDiagnostics = "No pude enlazar el UserService: ${exception.message ?: "error desconocido"}."
+            feedback = shizukuDiagnostics
+        }
     }
 
     private fun requestAssistantRole() {

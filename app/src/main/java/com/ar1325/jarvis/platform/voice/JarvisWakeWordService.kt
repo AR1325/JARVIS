@@ -470,8 +470,10 @@ class JarvisWakeWordService : Service() {
 
             val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-ES")
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "es-ES")
+                val languageTag = getSharedPreferences("speech_recognition_settings", MODE_PRIVATE)
+                    .getString("language_tag", "es-ES") ?: "es-ES"
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, languageTag)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false)
             }
@@ -502,6 +504,14 @@ class JarvisWakeWordService : Service() {
             "El reconocedor de Android ya estaba ocupado."
         SpeechRecognizer.ERROR_SERVER ->
             "El servicio de reconocimiento devolvió un error."
+        SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE ->
+            "Falta descargar el modelo de reconocimiento español. Prepara el idioma desde Herramientas."
+        SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED ->
+            "El proveedor de voz no admite ese idioma offline."
+        SpeechRecognizer.ERROR_SERVER_DISCONNECTED ->
+            "Se perdió la conexión con el servicio de reconocimiento."
+        SpeechRecognizer.ERROR_TOO_MANY_REQUESTS ->
+            "El proveedor recibió demasiadas solicitudes. Espera un momento y vuelve a intentar."
         SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
             "No detecté una orden después de «Jarvis»."
         else ->

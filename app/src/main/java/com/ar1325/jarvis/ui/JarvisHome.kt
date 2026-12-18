@@ -88,6 +88,9 @@ fun JarvisHome(
     feedback: String,
     voiceStatus: String,
     speechStatus: String,
+    speechRecognitionStatus: String,
+    isSpeechRecognitionReady: Boolean,
+    isPreparingSpeechRecognition: Boolean,
     isListening: Boolean,
     isPreparingWakeWordModel: Boolean,
     isWakeWordModelDownloaded: Boolean,
@@ -100,6 +103,7 @@ fun JarvisHome(
     onRequestAssistantRole: () -> Unit,
     onStartVoiceInput: () -> Unit,
     onCancelVoiceInput: () -> Unit,
+    onPrepareSpeechRecognition: () -> Unit,
     onPrepareLocalModel: () -> Unit,
     onSelectModel: (LocalModelVariant) -> Unit,
     onPrepareWakeWordModel: () -> Unit,
@@ -265,7 +269,16 @@ fun JarvisHome(
                     value = command,
                     onValueChange = { command = it },
                     isListening = isListening,
-                    onMic = if (isListening) onCancelVoiceInput else onStartVoiceInput,
+                    onMic = {
+                        when {
+                            isListening -> onCancelVoiceInput()
+                            !isSpeechRecognitionReady -> {
+                                scope.launch { drawerState.open() }
+                                onPrepareSpeechRecognition()
+                            }
+                            else -> onStartVoiceInput()
+                        }
+                    },
                     onSend = { submit(command) }
                 )
 
@@ -563,18 +576,69 @@ private fun ToolDrawer(
         )
         DrawerSectionTitle("VOZ Y ACTIVACIÓN")
         ToolPanel(
-            "Voz", "$voiceStatus $speechStatus",
-            if (isListening) "ESCUCHANDO" else "PUSH TO TALK",
-            if (isListening) "DETENER MICRÓFONO" else "HABLAR CON JARVIS",
-            onAction = { if (isListening) onCancelVoiceInput() else onStartVoiceInput(); onClose() }
+            "Voz",
+            "Entrada: $speechRecognitionStatus. Salida: $speechStatus. $voiceStatus",
+            when {
+                isListening -> "ESCUCHANDO"
+                isPreparingSpeechRecognition -> "PREPARANDO IDIOMA"
+                isSpeechRecognitionReady -> "RECONOCIMIENTO LISTO"
+                else -> "IDIOMA PENDIENTE"
+            },
+            when {
+                isListening -> "DETENER MICRÓFONO"
+                isPreparingSpeechRecognition -> "PREPARANDO…"
+                isSpeechRecognitionReady -> "HABLAR CON JARVIS"
+                else -> "PREPARAR VOZ OFFLINE"
+            },
+            enabled = !isPreparingSpeechRecognition,
+            onAction = {
+                when {
+                    isListening -> {
+                        onCancelVoiceInput()
+                        onClose()
+                    }
+                    isSpeechRecognitionReady -> {
+                        onStartVoiceInput()
+                        onClose()
+                    }
+                    else -> onPrepareSpeechRecognition()
+                }
+            }
         )
         ToolPanel(
             "Palabra de activación", "$wakeWordModelStatus $wakeWordStatus",
-            when { isWakeWordEnabled -> "ACTIVA"; isWakeWordModelDownloaded -> "DETECTOR LISTO"; isPreparingWakeWordModel -> "DESCARGANDO"; else -> "NO INSTALADO" },
-            when { isPreparingWakeWordModel -> "DESCARGANDO…"; !isWakeWordModelDownloaded -> "DESCARGAR DETECTOR"; isWakeWordEnabled -> "DETENER ESCUCHA"; else -> "ACTIVAR «JARVIS»" },
-            enabled = !isPreparingWakeWordModel,
+            when {
+                isPreparingSpeechRecognition -> "PREPARANDO VOZ"
+                !isSpeechRecognitionReady -> "VOZ PENDIENTE"
+                isWakeWordEnabled -> "ACTIVA"
+                isWakeWordModelDownloaded -> "DETECTOR LISTO"
+                isPreparingWakeWordModel -> "DESCARGANDO"
+                else -> "NO INSTALADO"
+            },
+            when {
+                isPreparingSpeechRecognition -> "PREPARANDO VOZ…"
+                !isSpeechRecognitionReady -> "PREPARAR VOZ OFFLINE"
+                isPreparingWakeWordModel -> "DESCARGANDO…"
+                !isWakeWordModelDownloaded -> "DESCARGAR DETECTOR"
+                isWakeWordEnabled -> "DETENER ESCUCHA"
+                else -> "ACTIVAR «JARVIS»"
+            },
+            enabled = !isPreparingWakeWordModel && !isPreparingSpeechRecognition,
             progress = if (isPreparingWakeWordModel) wakeWordModelProgress else null,
-            onAction = { if (isWakeWordModelDownloaded) onToggleWakeWord() else onPrepareWakeWordModel(); onClose() }
+            onAction = {
+                when {
+                    isPreparingSpeechRecognition -> Unit
+                    !isSpeechRecognitionReady -> onPrepareSpeechRecognition()
+                    isWakeWordModelDownloaded -> {
+                        onToggleWakeWord()
+                        onClose()
+                    }
+                    else -> {
+                        onPrepareWakeWordModel()
+                        onClose()
+                    }
+                }
+            }
         )
         DrawerSectionTitle("CONTROL DEL TELÉFONO")
         ToolPanel(

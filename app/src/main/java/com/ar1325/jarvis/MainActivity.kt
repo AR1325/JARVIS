@@ -110,7 +110,10 @@ class MainActivity : ComponentActivity() {
     private var modelStatus by mutableStateOf("No hay un modelo de conversación preparado.")
     private var feedback by mutableStateOf("JARVIS está listo. Prueba «menea la chapa».")
     private var voiceStatus by mutableStateOf("El reconocimiento por voz depende del servicio disponible en el teléfono.")
-    private var speechStatus by mutableStateOf("Comprobando voz…")
+    private var speechStatus by mutableStateOf("Comprobando voz de respuesta…")
+    private var speechRecognitionStatus by mutableStateOf("Comprobando paquetes españoles offline…")
+    private var isSpeechRecognitionReady by mutableStateOf(false)
+    private var isPreparingSpeechRecognition by mutableStateOf(false)
     private var isPreparingWakeWordModel by mutableStateOf(false)
     private var isWakeWordModelDownloaded by mutableStateOf(false)
     private var wakeWordModelProgress by mutableStateOf(0)
@@ -272,6 +275,7 @@ class MainActivity : ComponentActivity() {
         mediaPlaybackSkill = MediaPlaybackSkill(mediaSessionGateway, appLaunchSkill)
         volumeSkill = AudioVolumeSkill(this)
         speechInput = OnDeviceSpeechInput(this)
+        refreshSpeechRecognitionSupport()
         speechOutput = OfflineSpeechOutput(this) { status ->
             runOnUiThread { speechStatus = status }
         }
@@ -320,6 +324,9 @@ class MainActivity : ComponentActivity() {
                     feedback = feedback,
                     voiceStatus = voiceStatus,
                     speechStatus = speechStatus,
+                    speechRecognitionStatus = speechRecognitionStatus,
+                    isSpeechRecognitionReady = isSpeechRecognitionReady,
+                    isPreparingSpeechRecognition = isPreparingSpeechRecognition,
                     isListening = isListening,
                     isPreparingWakeWordModel = isPreparingWakeWordModel,
                     isWakeWordModelDownloaded = isWakeWordModelDownloaded,
@@ -334,6 +341,7 @@ class MainActivity : ComponentActivity() {
                     onRequestAssistantRole = ::requestAssistantRole,
                     onStartVoiceInput = ::requestVoiceInput,
                     onCancelVoiceInput = ::cancelVoiceInput,
+                    onPrepareSpeechRecognition = ::prepareSpanishSpeechRecognition,
                     onPrepareLocalModel = ::prepareLocalModel,
                     onSelectModel = ::selectLocalModel,
                     onPrepareWakeWordModel = ::prepareWakeWordModel,
@@ -359,6 +367,9 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (::mediaSessionGateway.isInitialized) refreshPermissionState()
+        if (::speechInput.isInitialized && !isPreparingSpeechRecognition &&
+            !isListening && !isWakeWordEnabled
+        ) refreshSpeechRecognitionSupport()
         if (::wakeWordRepository.isInitialized) {
             isWakeWordModelDownloaded = wakeWordRepository.isDownloaded()
             refreshWakeWordStateFromSystem()
@@ -622,6 +633,11 @@ class MainActivity : ComponentActivity() {
 
     private fun requestVoiceInput() {
         refreshWakeWordStateFromSystem()
+        if (!isSpeechRecognitionReady) {
+            voiceStatus = "Primero necesito preparar el modelo español de reconocimiento offline."
+            prepareSpanishSpeechRecognition()
+            return
+        }
         if (isWakeWordEnabled) {
             voiceStatus = "La escucha continua ya está usando el micrófono. Detén «Jarvis» antes de iniciar otra escucha."
             feedback = voiceStatus
@@ -636,6 +652,44 @@ class MainActivity : ComponentActivity() {
             return
         }
         startVoiceInput()
+    }
+
+    private fun refreshSpeechRecognitionSupport() {
+        speechInput.checkSpanishModelSupport { status ->
+            if (isDestroyed) return@checkSpanishModelSupport
+            isSpeechRecognitionReady = status.installedLanguage != null
+            speechRecognitionStatus = status.message
+        }
+    }
+
+    private fun prepareSpanishSpeechRecognition() {
+        if (isPreparingSpeechRecognition) return
+        if (!speechInput.isAvailable()) {
+            speechRecognitionStatus =
+                "Este teléfono no ofrece un reconocedor offline compatible. JARVIS no usará uno en la nube."
+            feedback = speechRecognitionStatus
+            return
+        }
+
+        isPreparingSpeechRecognition = true
+        speechRecognitionStatus = "Comprobando los idiomas disponibles…"
+        speechInput.prepareSpanishOfflineModel(
+            onStatus = { message ->
+                runOnUiThread {
+                    if (!isDestroyed) speechRecognitionStatus = message
+                }
+            },
+            onFinished = { ready, message ->
+                runOnUiThread {
+                    if (isDestroyed) return@runOnUiThread
+                    isPreparingSpeechRecognition = false
+                    isSpeechRecognitionReady = ready
+                    speechRecognitionStatus = message
+                    feedback = message
+                    // A successful ModelDownloadListener callback confirms the package is ready.
+                }
+            }
+        )
     }
 
     private fun startVoiceInput() {
@@ -662,6 +716,10 @@ class MainActivity : ComponentActivity() {
                 runOnUiThread {
                     if (!isDestroyed && requestId == voiceRequestId) {
                         voiceStatus = error
+                        if (error.contains("Falta descargar el modelo de reconocimiento español")) {
+                            isSpeechRecognitionReady = false
+                            speechRecognitionStatus = error
+                        }
                         feedback = error
                     }
                 }
@@ -717,6 +775,12 @@ class MainActivity : ComponentActivity() {
             isWakeWordEnabled = false
             wakeWordStatus = "Deteniendo escucha…"
             feedback = "JARVIS dejará de escuchar la palabra de activación."
+            return
+        }
+
+        if (!isSpeechRecognitionReady) {
+            feedback = "Antes de activar «Jarvis», prepara el modelo español de reconocimiento offline."
+            prepareSpanishSpeechRecognition()
             return
         }
 

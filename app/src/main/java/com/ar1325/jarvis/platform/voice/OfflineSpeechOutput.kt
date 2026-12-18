@@ -34,7 +34,7 @@ class OfflineSpeechOutput(
 
             val result = tts?.setVoice(offlineSpanishVoice)
             ready = result == TextToSpeech.SUCCESS
-            onStatus(if (ready) "Voz española offline lista." else "No pude activar la voz offline.")
+            onStatus(if (ready) "Voz de respuesta española offline lista." else "No pude activar la voz de respuesta offline.")
         }
     }
 

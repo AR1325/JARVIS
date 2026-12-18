@@ -15,7 +15,7 @@ class LocalConversationFallbackTest {
     fun describesOnlyImplementedCapabilities() {
         val answer = LocalConversationFallback.answerIfKnown("¿Qué puedes hacer?")
         assertEquals(
-            "Puedo conversar contigo, controlar la reproducción de música, ajustar el volumen y abrir aplicaciones instaladas. También puedo cambiar el Wi-Fi cuando Shizuku está conectado y autorizado. Todavía estoy en desarrollo y no puedo ejecutar cualquier acción del teléfono.",
+            "Puedo controlar la reproducción, el volumen, abrir aplicaciones, consultar la batería y ajustar el brillo, el ahorro de batería y la rotación. Para los ajustes del sistema necesito Shizuku conectado. También puedo conversar contigo, aunque sigo en desarrollo.",
             answer
         )
     }

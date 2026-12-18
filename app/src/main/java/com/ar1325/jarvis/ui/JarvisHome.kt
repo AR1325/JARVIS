@@ -64,10 +64,10 @@ import com.ar1325.jarvis.platform.ai.LocalModelVariant
 import com.ar1325.jarvis.platform.shizuku.ShizukuState
 import kotlinx.coroutines.launch
 
-private val Background = Color(0xFF070B09)
-private val Accent = Color(0xFF79E6AD)
-private val Muted = Color(0xFF91A198)
-private val Glass = Color(0xFF17221C)
+private val Background = Color(0xFF070D14)
+private val Accent = Color(0xFF66D9FF)
+private val Muted = Color(0xFF9BB0C0)
+private val Glass = Color(0xFF132231)
 
 private data class ChatMessage(val text: String, val fromUser: Boolean)
 
@@ -128,7 +128,7 @@ fun JarvisHome(
     LaunchedEffect(feedback, awaitingReply) {
         if (awaitingReply && feedback.isNotBlank() &&
             feedback != "Procesando orden…" &&
-            feedback != "Pensando localmente…" &&
+            feedback != "Pensando…" &&
             !feedback.startsWith("Solicitando a Shizuku ")
         ) {
             messages.add(ChatMessage(feedback, false))
@@ -157,7 +157,7 @@ fun JarvisHome(
         scrimColor = Color.Black.copy(alpha = 0.62f),
         drawerContent = {
             ModalDrawerSheet(
-                drawerContainerColor = Color(0xFF0B120E),
+                drawerContainerColor = Color(0xFF0B1520),
                 drawerContentColor = Color.White
             ) {
                 ToolDrawer(
@@ -207,7 +207,7 @@ fun JarvisHome(
                 .fillMaxSize()
                 .background(
                     Brush.linearGradient(
-                        listOf(Color(0xFF0A100C), Background, Color(0xFF08120D))
+                        listOf(Color(0xFF09131E), Background, Color(0xFF0B1723))
                     )
                 )
         ) {
@@ -216,20 +216,21 @@ fun JarvisHome(
                     .size(240.dp)
                     .offset(x = 170.dp, y = 100.dp)
                     .blur(72.dp)
-                    .background(Color(0xFF1B9B66).copy(alpha = 0.20f), CircleShape)
+                    .background(Color(0xFF168BBF).copy(alpha = 0.10f), CircleShape)
             )
             Box(
                 Modifier
                     .size(190.dp)
                     .offset(x = (-90).dp, y = 420.dp)
                     .blur(70.dp)
-                    .background(Color(0xFF397B9B).copy(alpha = 0.12f), CircleShape)
+                    .background(Color(0xFF267CB0).copy(alpha = 0.08f), CircleShape)
             )
 
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
+                    .navigationBarsPadding()
                     .imePadding()
             ) {
                 TopBar(
@@ -267,15 +268,7 @@ fun JarvisHome(
                     onMic = if (isListening) onCancelVoiceInput else onStartVoiceInput,
                     onSend = { submit(command) }
                 )
-                Text(
-                    if (isModelLoaded) "IA LOCAL ACTIVA · PROCESAMIENTO EN EL TELÉFONO"
-                    else "JARVIS · HABILIDADES LOCALES · CONFIGURA DESDE EL MENÚ",
-                    modifier = Modifier.fillMaxWidth().navigationBarsPadding()
-                        .padding(start = 18.dp, end = 18.dp, top = 7.dp, bottom = 7.dp),
-                    color = Muted.copy(alpha = 0.62f),
-                    fontSize = 9.sp,
-                    letterSpacing = 0.8.sp
-                )
+
             }
         }
     }
@@ -291,9 +284,9 @@ private fun TopBar(isModelLoaded: Boolean, isWakeWordEnabled: Boolean, onOpenDra
         GlassIconButton("☰", "Abrir herramientas", onClick = onOpenDrawer)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text("JARVIS", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.2.sp)
-            Text("ASISTENTE PERSONAL", color = Muted, fontSize = 9.sp, letterSpacing = 1.25.sp)
+            Text("ASISTENTE PERSONAL", color = Muted, fontSize = 10.sp, letterSpacing = 1.0.sp)
         }
-        StatusChip(if (isModelLoaded) "IA ACTIVA" else "LOCAL", isModelLoaded)
+        StatusChip(if (isModelLoaded) "IA LISTA" else "LISTO", isModelLoaded)
         if (isWakeWordEnabled) StatusChip("MIC", true)
     }
 }
@@ -315,17 +308,18 @@ private fun WelcomeContent(isModelLoaded: Boolean, isModelDownloaded: Boolean, o
             Text("¿Qué hacemos\nhoy?", color = Color.White, fontSize = 34.sp, lineHeight = 39.sp, fontWeight = FontWeight.SemiBold)
             Text(
                 when {
-                    isModelLoaded -> "Tu modelo local está listo. Pregunta, conversa o dale una orden."
-                    isModelDownloaded -> "El modelo está descargado. Cárgalo desde Herramientas para conversar sin conexión."
-                    else -> "Puedo controlar funciones del teléfono y conversar con un modelo que vive aquí."
+                    isModelLoaded -> "Estoy listo. Pregunta, conversa o dame una orden."
+                    isModelDownloaded -> "El modelo está descargado. Puedes cargarlo desde Herramientas."
+                    else -> "Puedo ayudarte con el teléfono, organizar tareas y conversar contigo."
                 },
                 color = Muted, fontSize = 14.sp, lineHeight = 21.sp
             )
         }
-        Text("PRUEBA CON JARVIS", color = Muted, fontSize = 10.sp, letterSpacing = 1.5.sp, fontWeight = FontWeight.SemiBold)
-        PromptTile("Pon música", "Reproduce lo que está sonando en tu reproductor", "♫") { onPrompt("Menea la chapa") }
-        PromptTile("Controla el teléfono", "Prueba el volumen o abre una aplicación", "⌘") { onPrompt("Súbele el volumen") }
-        PromptTile("Conversemos", "Usa el modelo local cuando esté cargado", "✳") { onPrompt("Preséntate y dime qué puedes hacer") }
+        Text("ACCESOS RÁPIDOS", color = Muted, fontSize = 10.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.SemiBold)
+        PromptTile("Ajusta la pantalla", "Cambia el brillo a tu gusto", "☼") { onPrompt("Pon el brillo al 65%") }
+        PromptTile("Controla el teléfono", "Ahorro de batería y rotación automática", "⌘") { onPrompt("Activa el ahorro de batería") }
+        PromptTile("Consulta el dispositivo", "Revisa cuánta batería te queda", "▰") { onPrompt("¿Cuánta batería tengo?") }
+        PromptTile("Conversemos", "Pregunta lo que tengas en mente", "✳") { onPrompt("Preséntate y dime qué puedes hacer") }
     }
 }
 
@@ -362,10 +356,10 @@ private fun MessageBubble(message: ChatMessage) {
             Surface(
                 Modifier.fillMaxWidth(0.86f),
                 shape = RoundedCornerShape(topStart = 22.dp, topEnd = 7.dp, bottomEnd = 22.dp, bottomStart = 22.dp),
-                color = Color(0xFF214B36),
+                color = Color(0xFF123B55),
                 border = BorderStroke(1.dp, Accent.copy(alpha = 0.18f))
             ) {
-                Text(message.text, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), color = Color(0xFFF1FFF6), fontSize = 14.sp, lineHeight = 21.sp)
+                Text(message.text, Modifier.padding(horizontal = 16.dp, vertical = 12.dp), color = Color(0xFFF2FAFF), fontSize = 14.sp, lineHeight = 21.sp)
             }
         } else {
             Row(
@@ -400,7 +394,7 @@ private fun Composer(value: String, onValueChange: (String) -> Unit, isListening
     Surface(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 7.dp),
         shape = RoundedCornerShape(28.dp),
-        color = Color(0xFF18231D).copy(alpha = 0.94f),
+        color = Color(0xFF101F2C).copy(alpha = 0.97f),
         border = BorderStroke(1.dp, Brush.linearGradient(listOf(Color.White.copy(alpha = 0.19f), Accent.copy(alpha = 0.14f), Color.White.copy(alpha = 0.05f)))),
         shadowElevation = 12.dp
     ) {
@@ -473,7 +467,7 @@ private fun StatusChip(label: String, active: Boolean) {
         color = if (active) Accent.copy(alpha = 0.13f) else Color.White.copy(alpha = 0.055f),
         border = BorderStroke(1.dp, if (active) Accent.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.07f))
     ) {
-        Text(label, Modifier.padding(horizontal = 9.dp, vertical = 6.dp), color = if (active) Accent else Muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
+        Text(label, Modifier.padding(horizontal = 9.dp, vertical = 6.dp), color = if (active) Accent else Muted, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
     }
 }
 
@@ -526,21 +520,21 @@ private fun ToolDrawer(
             onClick = onNewChat,
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.buttonColors(
-                containerColor = Color(0xFF1F4934),
+                containerColor = Color(0xFF17425B),
                 contentColor = Accent
             ),
             shape = RoundedCornerShape(14.dp)
         ) {
             Text("＋  Nueva conversación", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
         }
-        DrawerSectionTitle("INTELIGENCIA LOCAL")
-        Text("ELIGE EL MODELO", color = Muted, fontSize = 9.sp, letterSpacing = 1.1.sp)
+        DrawerSectionTitle("INTELIGENCIA")
+        Text("MODELO DE CONVERSACIÓN", color = Muted, fontSize = 10.sp, letterSpacing = 1.0.sp)
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 text = if (selectedModel == LocalModelVariant.GEMMA_4_E2B) {
-                    "Gemma ofrece más capacidad, pero requiere una descarga de unos 2.5 GB y 8 GB de memoria como mínimo recomendado. En el A55 empezaremos con CPU y una sola IA cargada."
+                    "Gemma 4 ofrece respuestas más completas para conversaciones y análisis."
                 } else {
-                    "Qwen ocupa unos 328 MiB y es la alternativa ligera para liberar memoria y comparar velocidad."
+                    "Qwen es una alternativa ligera para consultas rápidas y tareas sencillas."
                 },
                 color = Muted,
                 fontSize = 10.sp,
@@ -569,7 +563,7 @@ private fun ToolDrawer(
         )
         DrawerSectionTitle("VOZ Y ACTIVACIÓN")
         ToolPanel(
-            "Voz local", "$voiceStatus $speechStatus",
+            "Voz", "$voiceStatus $speechStatus",
             if (isListening) "ESCUCHANDO" else "PUSH TO TALK",
             if (isListening) "DETENER MICRÓFONO" else "HABLAR CON JARVIS",
             onAction = { if (isListening) onCancelVoiceInput() else onStartVoiceInput(); onClose() }
@@ -611,7 +605,7 @@ private fun ToolDrawer(
         )
         Text(
             "Las órdenes permitidas pasan por habilidades Android. Shizuku no concede root ni permite comandos de shell arbitrarios.",
-            color = Muted.copy(alpha = 0.75f), fontSize = 10.sp, lineHeight = 15.sp,
+            color = Muted.copy(alpha = 0.75f), fontSize = 11.sp, lineHeight = 16.sp,
             modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
         )
     }
@@ -643,21 +637,21 @@ private fun ToolPanel(
                 Text(title, Modifier.weight(1f), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                 StatusChip(status, status.contains("ACTIVA") || status.contains("CARGADO") || status.contains("CONECTADO"))
             }
-            Text(detail, color = Muted, fontSize = 10.sp, lineHeight = 15.sp)
+            Text(detail, color = Muted, fontSize = 11.sp, lineHeight = 16.sp)
             if (progress != null) Text("Descarga: $progress%", color = Accent, fontSize = 10.sp)
             Button(
                 onClick = onAction,
                 enabled = enabled,
                 modifier = Modifier.fillMaxWidth(),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF244C38),
+                    containerColor = Color(0xFF17465F),
                     contentColor = Accent,
-                    disabledContainerColor = Color(0xFF18221C),
+                    disabledContainerColor = Color(0xFF142330),
                     disabledContentColor = Muted
                 ),
                 shape = RoundedCornerShape(13.dp)
             ) {
-                Text(action, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.45.sp)
+                Text(action, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.45.sp)
             }
         }
     }

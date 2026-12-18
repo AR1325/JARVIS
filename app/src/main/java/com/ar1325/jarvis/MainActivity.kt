@@ -30,6 +30,7 @@ import com.ar1325.jarvis.core.commands.CommandRouter
 import com.ar1325.jarvis.core.ai.LocalConversationFallback
 import com.ar1325.jarvis.core.skills.AppLaunchSkill
 import com.ar1325.jarvis.core.skills.AudioVolumeSkill
+import com.ar1325.jarvis.core.skills.BatteryStatusSkill
 import com.ar1325.jarvis.core.skills.MediaPlaybackSkill
 import com.ar1325.jarvis.core.skills.SkillResult
 import com.ar1325.jarvis.platform.ai.LocalAiEngine
@@ -90,7 +91,7 @@ class MainActivity : ComponentActivity() {
             .daemon(false)
             .processNameSuffix("jarvis")
             .debuggable(false)
-            .version(3)
+            .version(4)
     }
 
     private var hasNotificationAccess by mutableStateOf(false)
@@ -106,10 +107,10 @@ class MainActivity : ComponentActivity() {
     private var isModelDownloaded by mutableStateOf(false)
     private var isModelLoaded by mutableStateOf(false)
     private var modelProgress by mutableStateOf(0)
-    private var modelStatus by mutableStateOf("Modelo local no descargado. La app funciona sin él para las órdenes conocidas.")
+    private var modelStatus by mutableStateOf("No hay un modelo de conversación preparado.")
     private var feedback by mutableStateOf("JARVIS está listo. Prueba «menea la chapa».")
-    private var voiceStatus by mutableStateOf("El reconocimiento por voz se ejecuta solo si Android ofrece un motor local.")
-    private var speechStatus by mutableStateOf("Comprobando voz offline…")
+    private var voiceStatus by mutableStateOf("El reconocimiento por voz depende del servicio disponible en el teléfono.")
+    private var speechStatus by mutableStateOf("Comprobando voz…")
     private var isPreparingWakeWordModel by mutableStateOf(false)
     private var isWakeWordModelDownloaded by mutableStateOf(false)
     private var wakeWordModelProgress by mutableStateOf(0)
@@ -282,7 +283,7 @@ class MainActivity : ComponentActivity() {
         wakeWordRepository = WakeWordModelRepository(this)
         isWakeWordModelDownloaded = wakeWordRepository.isDownloaded()
         if (isWakeWordModelDownloaded) {
-            wakeWordModelStatus = "Detector local descargado y listo para activar."
+            wakeWordModelStatus = "Detector descargado y listo para activar."
         }
         ContextCompat.registerReceiver(
             this,
@@ -292,7 +293,7 @@ class MainActivity : ComponentActivity() {
         )
         isModelDownloaded = modelRepository.isDownloaded()
         modelStatus = if (isModelDownloaded) {
-            "${selectedModel.displayName} descargado. Pulsa «Cargar modelo» para iniciar el motor CPU."
+            "${selectedModel.displayName} descargado. Pulsa «Cargar modelo» para prepararlo."
         } else {
             "${selectedModel.displayName} aún no está descargado (${selectedModel.approximateSize})."
         }
@@ -632,7 +633,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         if (!speechInput.isAvailable()) {
-            voiceStatus = "No hay un reconocedor de voz local disponible. JARVIS no recurrirá a la nube."
+            voiceStatus = "No hay un servicio de reconocimiento de voz disponible."
             return
         }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -645,7 +646,7 @@ class MainActivity : ComponentActivity() {
     private fun startVoiceInput() {
         val requestId = ++voiceRequestId
         isListening = true
-        voiceStatus = "Preparando reconocimiento local…"
+        voiceStatus = "Preparando reconocimiento…"
         val started = speechInput.start(
             onReady = {
                 runOnUiThread {
@@ -841,10 +842,10 @@ class MainActivity : ComponentActivity() {
                     isModelDownloaded = modelRepository.isDownloaded()
                 }
 
-                modelStatus = "Cargando ${selectedModel.displayName} en CPU. La primera carga puede tardar…"
+                modelStatus = "Preparando ${selectedModel.displayName}. La primera carga puede tardar…"
                 localAiEngine.load()
                 isModelLoaded = true
-                modelStatus = "${selectedModel.displayName} está cargado localmente. La conversación no necesita internet."
+                modelStatus = "${selectedModel.displayName} está listo para conversar."
                 feedback = "${selectedModel.displayName} listo."
             } catch (exception: Exception) {
                 modelStatus = "No pude preparar ${selectedModel.displayName}: ${exception.message ?: "error desconocido"}."
@@ -866,28 +867,49 @@ class MainActivity : ComponentActivity() {
             AssistantCommand.VolumeDown -> showSkillResult(volumeSkill.lower())
             AssistantCommand.EnableWifi -> executeWifiCommand(enabled = true)
             AssistantCommand.DisableWifi -> executeWifiCommand(enabled = false)
+            is AssistantCommand.SetScreenBrightness -> executeShizukuCommand("Ajustando el brillo") {
+                it.setScreenBrightness(command.percent)
+            }
+            is AssistantCommand.SetBatterySaverEnabled -> executeShizukuCommand("Cambiando el ahorro de batería") {
+                it.setBatterySaverEnabled(command.enabled)
+            }
+            is AssistantCommand.SetAutoRotateEnabled -> executeShizukuCommand("Cambiando la rotación automática") {
+                it.setAutoRotateEnabled(command.enabled)
+            }
+            is AssistantCommand.SetAutoBrightnessEnabled -> executeShizukuCommand("Cambiando el brillo automático") {
+                it.setAutoBrightnessEnabled(command.enabled)
+            }
+            AssistantCommand.GetBatteryStatus -> showSkillResult(BatteryStatusSkill(this).read())
             is AssistantCommand.OpenApp -> showSkillResult(appLaunchSkill.execute(command.appName))
             is AssistantCommand.Unknown -> askLocalModel(rawCommand)
         }
     }
 
     private fun executeWifiCommand(enabled: Boolean) {
+        executeShizukuCommand(if (enabled) "Activando Wi-Fi" else "Desactivando Wi-Fi") {
+            it.setWifiEnabled(enabled)
+        }
+    }
+
+    private fun executeShizukuCommand(
+        actionLabel: String,
+        operation: (IJarvisUserService) -> String
+    ) {
         val remote = remoteShizukuService
         if (ShizukuGateway.state() != ShizukuState.READY ||
             !isShizukuServiceConnected ||
             remote == null
         ) {
-            feedback = "Para cambiar el Wi-Fi, inicia Shizuku, autoriza JARVIS y conecta el UserService."
+            feedback = "Para $actionLabel necesito Shizuku iniciado, autorizado y conectado."
             return
         }
 
-        val actionLabel = if (enabled) "activar" else "desactivar"
-        feedback = "Solicitando a Shizuku $actionLabel el Wi-Fi…"
+        feedback = "$actionLabel…"
         activityScope.launch {
             val result = kotlinx.coroutines.withContext(Dispatchers.IO) {
-                runCatching { remote.setWifiEnabled(enabled) }
+                runCatching { operation(remote) }
                     .getOrElse {
-                        "La operación de Wi-Fi falló: ${it.message ?: "Shizuku se desconectó"}."
+                        "La operación falló: ${it.message ?: "Shizuku se desconectó"}."
                     }
             }
             if (!isDestroyed) {
@@ -916,7 +938,7 @@ class MainActivity : ComponentActivity() {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (exception: Exception) {
-                feedback = "No pude reiniciar la conversación local: ${exception.message ?: "error desconocido"}."
+                feedback = "No pude reiniciar la conversación: ${exception.message ?: "error desconocido"}."
             }
         }
     }
@@ -930,9 +952,9 @@ class MainActivity : ComponentActivity() {
 
         if (!localAiEngine.isLoaded) {
             feedback = if (isModelDownloaded) {
-                "El modelo está descargado, pero falta cargarlo desde Herramientas."
+                "El modelo está descargado, pero falta prepararlo desde Herramientas."
             } else {
-                "No reconozco esa orden todavía. Las órdenes básicas funcionan sin IA; descarga el modelo para conversar offline."
+                "No reconozco esa orden. Prepara un modelo de conversación desde Herramientas."
             }
             return
         }
@@ -941,14 +963,14 @@ class MainActivity : ComponentActivity() {
         localResponseJob = activityScope.launch {
             try {
                 conversationResetJob?.join()
-                feedback = "Pensando localmente…"
+                feedback = "Pensando…"
                 val answer = localAiEngine.respond(prompt)
                 feedback = answer
                 speechOutput.speak(answer)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (exception: Exception) {
-                feedback = "El modelo local tuvo un problema: ${exception.message ?: "error desconocido"}."
+                feedback = "El modelo tuvo un problema: ${exception.message ?: "error desconocido"}."
             }
         }
     }

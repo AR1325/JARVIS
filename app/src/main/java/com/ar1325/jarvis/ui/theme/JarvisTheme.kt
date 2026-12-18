@@ -6,13 +6,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 private val JarvisColors = darkColorScheme(
-    primary = Color(0xFF63E6A5),
-    onPrimary = Color(0xFF06120B),
-    secondary = Color(0xFF9CCDB3),
-    background = Color(0xFF070B09),
-    surface = Color(0xFF101713),
-    onSurface = Color(0xFFF2F7F3),
-    onBackground = Color(0xFFF2F7F3)
+    primary = Color(0xFF66D9FF),
+    onPrimary = Color(0xFF03131D),
+    secondary = Color(0xFF9BCDE0),
+    tertiary = Color(0xFF4BA9D2),
+    background = Color(0xFF070D14),
+    surface = Color(0xFF101A25),
+    surfaceVariant = Color(0xFF172635),
+    onSurface = Color(0xFFEAF4FA),
+    onBackground = Color(0xFFEAF4FA)
 )
 
 @Composable

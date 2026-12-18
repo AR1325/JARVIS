@@ -9,4 +9,8 @@ interface IJarvisUserService {
     void exit() = 1;
     String getRuntimeInfo() = 2;
     String setWifiEnabled(boolean enabled) = 3;
+    String setScreenBrightness(int percent) = 4;
+    String setBatterySaverEnabled(boolean enabled) = 5;
+    String setAutoRotateEnabled(boolean enabled) = 6;
+    String setAutoBrightnessEnabled(boolean enabled) = 7;
 }

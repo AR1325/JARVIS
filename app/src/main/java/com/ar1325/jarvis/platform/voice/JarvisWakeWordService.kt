@@ -24,6 +24,7 @@ import com.ar1325.jarvis.core.commands.AssistantCommand
 import com.ar1325.jarvis.core.commands.CommandRouter
 import com.ar1325.jarvis.core.skills.AppLaunchSkill
 import com.ar1325.jarvis.core.skills.AudioVolumeSkill
+import com.ar1325.jarvis.core.skills.BatteryStatusSkill
 import com.ar1325.jarvis.core.skills.MediaPlaybackSkill
 import com.ar1325.jarvis.core.skills.SkillResult
 import com.ar1325.jarvis.platform.media.MediaAction
@@ -444,10 +445,15 @@ class JarvisWakeWordService : Service() {
             AssistantCommand.PreviousTrack -> mediaPlaybackSkill.execute(MediaAction.PREVIOUS)
             AssistantCommand.VolumeUp -> volumeSkill.raise()
             AssistantCommand.VolumeDown -> volumeSkill.lower()
-            AssistantCommand.EnableWifi, AssistantCommand.DisableWifi -> SkillResult(
+            AssistantCommand.EnableWifi, AssistantCommand.DisableWifi,
+            is AssistantCommand.SetScreenBrightness,
+            is AssistantCommand.SetBatterySaverEnabled,
+            is AssistantCommand.SetAutoRotateEnabled,
+            is AssistantCommand.SetAutoBrightnessEnabled -> SkillResult(
                 false,
-                "Para cambiar el Wi-Fi necesito Shizuku conectado desde la pantalla de JARVIS."
+                "Para cambiar ajustes del sistema necesito que envíes esa orden desde el chat con Shizuku conectado."
             )
+            AssistantCommand.GetBatteryStatus -> BatteryStatusSkill(this).read()
             is AssistantCommand.OpenApp -> appLaunchSkill.execute(command.appName)
             is AssistantCommand.Unknown -> SkillResult(
                 false,

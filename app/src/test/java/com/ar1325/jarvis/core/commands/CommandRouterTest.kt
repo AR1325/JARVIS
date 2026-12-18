@@ -103,6 +103,45 @@ class CommandRouterTest {
     }
 
     @Test
+    fun brightnessPercentIsParsedAndBounded() {
+        assertEquals(AssistantCommand.SetScreenBrightness(65), CommandRouter.route("Jarvis, pon el brillo al 65%"))
+        assertEquals(AssistantCommand.SetScreenBrightness(35), CommandRouter.route("ajusta brillo a 35 por ciento"))
+        assertEquals(AssistantCommand.Unknown("pon el brillo al 150%"), CommandRouter.route("pon el brillo al 150%"))
+    }
+
+    @Test
+    fun batterySaverCommandsAreExplicitlyAllowlisted() {
+        assertEquals(AssistantCommand.SetBatterySaverEnabled(true), CommandRouter.route("activa el ahorro de batería"))
+        assertEquals(AssistantCommand.SetBatterySaverEnabled(false), CommandRouter.route("desactiva el modo ahorro de batería"))
+    }
+
+    @Test
+    fun autoRotateCommandsAreExplicitlyAllowlisted() {
+        assertEquals(AssistantCommand.SetAutoRotateEnabled(true), CommandRouter.route("activa la rotación automática"))
+        assertEquals(AssistantCommand.SetAutoRotateEnabled(false), CommandRouter.route("bloquea la rotación"))
+    }
+
+    @Test
+    fun autoBrightnessCanBeRestored() {
+        assertEquals(AssistantCommand.SetAutoBrightnessEnabled(true), CommandRouter.route("activa el brillo automático"))
+        assertEquals(AssistantCommand.SetAutoBrightnessEnabled(false), CommandRouter.route("desactiva el brillo automático"))
+    }
+
+    @Test
+    fun batteryStatusQuestionsAreRecognized() {
+        assertEquals(AssistantCommand.GetBatteryStatus, CommandRouter.route("¿Cuánta batería me queda?"))
+    }
+
+    @Test
+    fun newSystemActionsRejectCompoundOrUnrelatedRequests() {
+        assertEquals(
+            AssistantCommand.Unknown("activa el ahorro de batería y apaga el wifi"),
+            CommandRouter.route("activa el ahorro de batería y apaga el wifi")
+        )
+        assertEquals(AssistantCommand.Unknown("sube el brillo"), CommandRouter.route("sube el brillo"))
+    }
+
+    @Test
     fun blankAppNameIsUnknown() {
         assertEquals(
             AssistantCommand.Unknown("abre "),

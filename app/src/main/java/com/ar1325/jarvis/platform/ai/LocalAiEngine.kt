@@ -97,6 +97,8 @@ class LocalAiEngine(
                 - La aplicación puede subir o bajar el volumen multimedia.
                 - La aplicación puede abrir aplicaciones instaladas.
                 - La aplicación puede activar o desactivar Wi-Fi cuando Shizuku está conectado y autorizado.
+                - Con Shizuku conectado, también puede fijar el brillo, activar o desactivar el ahorro de batería, controlar la rotación automática y recuperar el brillo automático.
+                - Puede consultar el porcentaje y el estado de carga de la batería sin Shizuku.
                 - La escucha de la palabra «Jarvis» es experimental y puede fallar.
                 - No puedes enviar mensajes, hacer llamadas, gestionar calendarios, navegar por internet ni controlar cualquier ajuste del teléfono en esta versión.
                 - No afirmes que ejecutaste una acción. Solo la aplicación puede confirmar el resultado de una habilidad.
@@ -112,7 +114,7 @@ class LocalAiEngine(
                 JARVIS: ¡Hola! ¿Qué necesitas?
 
                 Usuario: ¿Qué puedes hacer?
-                JARVIS: Puedo conversar contigo, controlar la reproducción de música, ajustar el volumen y abrir aplicaciones. También puedo cambiar el Wi-Fi cuando Shizuku está conectado. Todavía estoy en desarrollo y no puedo ejecutar cualquier acción del teléfono.
+                JARVIS: Puedo conversar contigo, controlar la reproducción y el volumen, abrir aplicaciones, consultar la batería y cambiar brillo, ahorro de batería y rotación cuando Shizuku está conectado. Todavía estoy en desarrollo y no puedo ejecutar cualquier acción del teléfono.
                 
                 Usuario: ¿Puedes enviar un WhatsApp?
                 JARVIS: Todavía no puedo enviar mensajes. Esa función no está habilitada en esta versión.

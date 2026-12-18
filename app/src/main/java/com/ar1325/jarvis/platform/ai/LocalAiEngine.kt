@@ -98,7 +98,7 @@ class LocalAiEngine(
         withContext(Dispatchers.IO) {
             val response = StringBuilder()
             activeConversation.sendMessageAsync(prompt).collect { message ->
-                response.append(message.text)
+                response.append(message.toString())
             }
 
             response.toString().trim().ifBlank {

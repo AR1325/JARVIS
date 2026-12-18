@@ -72,6 +72,7 @@ class MainActivity : ComponentActivity() {
     private var wakeWordServiceLaunchTimeMs = 0L
     private var wakeWordCrashReported = false
     private var localResponseJob: Job? = null
+    private var conversationResetJob: Job? = null
     private var shizukuBindRequested = false
     private var remoteShizukuService: IJarvisUserService? = null
 
@@ -405,6 +406,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         localResponseJob?.cancel()
+        conversationResetJob?.cancel()
         if (::speechInput.isInitialized) speechInput.release()
         if (::speechOutput.isInitialized) speechOutput.release()
         if (::localAiEngine.isInitialized) {
@@ -709,10 +711,15 @@ class MainActivity : ComponentActivity() {
 
     private fun startNewConversation() {
         localResponseJob?.cancel()
-        localResponseJob = activityScope.launch {
+        val hadLoadedModel = localAiEngine.isLoaded
+        conversationResetJob = activityScope.launch {
             try {
                 localAiEngine.resetConversation()
-                feedback = "Conversación nueva. El contexto anterior de Qwen se reinició."
+                feedback = if (hadLoadedModel) {
+                    "Conversación nueva. El contexto anterior de Qwen se reinició."
+                } else {
+                    "Conversación nueva."
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (exception: Exception) {
@@ -733,8 +740,9 @@ class MainActivity : ComponentActivity() {
 
         localResponseJob?.cancel()
         localResponseJob = activityScope.launch {
-            feedback = "Pensando localmente…"
             try {
+                conversationResetJob?.join()
+                feedback = "Pensando localmente…"
                 val answer = localAiEngine.respond(prompt)
                 feedback = answer
                 speechOutput.speak(answer)

@@ -73,6 +73,7 @@ class LocalAiEngine(
             val previous = conversation
             conversation = replacement
             runCatching { previous?.close() }
+            Unit
         }
     }
 

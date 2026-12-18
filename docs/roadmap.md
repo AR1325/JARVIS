@@ -18,6 +18,8 @@
 - [x] Recurso BPE «jarvis» versionado y validado contra el tokenizador fijado en CI.
 - [x] CI y APK alpha03 con servicio KWS y controles de activación.
 - [x] Aislar Sherpa-ONNX en proceso Android separado y mostrar diagnósticos del cierre.
+- [x] Persistir diagnóstico entre reinicios y distinguir salida del proceso principal y del servicio de voz.
+- [x] Respuestas deterministas para saludos y consulta de capacidades; prompt español reforzado para Qwen.
 - [ ] Probar MediaSession con SimpMusic y reproductores secundarios.
 - [ ] Medir RAM, latencia, batería y térmicas del LLM en el A55.
 

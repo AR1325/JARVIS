@@ -25,7 +25,7 @@ El LLM nunca tendrá acceso libre a comandos shell. Solo podrá solicitar habili
 - OfflineSpeechOutput: selecciona una voz española instalada que no requiere conexión.
 - VoiceInteractionService: permite registrar JARVIS como asistente del sistema y abrir su sesión desde el gesto del asistente.
 - WakeWordModelRepository: descarga archivos KWS españoles desde una revisión fijada y copia el vocabulario BPE generado en CI.
-- JarvisWakeWordService: servicio de micrófono en primer plano, iniciado manualmente, con notificación persistente y detector Sherpa-ONNX. Se ejecuta en el proceso Android aislado `:wakeword`, de modo que un cierre fatal de JNI no debería derribar la pantalla principal. La actividad vigila el servicio y consulta ApplicationExitInfo cuando Android registra el motivo de salida. Al detectar «Jarvis», entrega el micrófono al reconocedor local del sistema para una sola orden y luego reanuda el detector.
+- JarvisWakeWordService: servicio de micrófono en primer plano, iniciado manualmente, con notificación persistente y detector Sherpa-ONNX. Se ejecuta en el proceso Android aislado `:wakeword`, de modo que un cierre fatal de JNI no debería derribar la pantalla principal. La actividad guarda el momento de activación en preferencias y, tras cualquier reinicio del proceso principal, consulta ApplicationExitInfo tanto para el proceso principal como para `:wakeword`. Conserva el último diagnóstico en preferencias y muestra PSS/RSS, motivo y disponibilidad de traza cuando Android los proporciona. Al detectar «Jarvis», entrega el micrófono al reconocedor local del sistema para una sola orden y luego reanuda el detector.
 
 La escucha continua es un prototipo. No se inicia oculta, no se reactiva por sí sola después de reiniciar y no se considera fiable hasta medir falsos positivos, batería, pantalla apagada, Doze y permisos en el A55. El proceso aislado mejora la tolerancia a fallos nativos, pero no sustituye la validación física del micrófono/modelo.
 
@@ -36,6 +36,7 @@ La escucha continua es un prototipo. No se inicia oculta, no se reactiva por sí
 - El archivo se descarga a filesDir/models/jarvis, no se empaqueta en el APK.
 - La descarga usa una revisión fija de Hugging Face, archivo temporal, comprobación de tamaño y renombrado final.
 - El runtime mantiene un Engine y una Conversation serializados con Mutex.
+- La instrucción del sistema delimita las capacidades existentes y fuerza respuestas en español natural. Saludos y preguntas frecuentes sobre capacidades se resuelven con respuestas deterministas antes de invocar el modelo.
 - El LLM no ejecuta herramientas en esta alpha.
 
 ### Habilidades deterministas

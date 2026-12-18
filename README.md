@@ -88,3 +88,12 @@ La pantalla principal usa un hilo de chat y un cajón lateral para herramientas.
 - Micrófono pulsar-para-hablar cancelado al abandonar la actividad.
 - Menú lateral con acción «Nueva conversación» y controles con descripciones accesibles.
 - Pruebas adicionales para espacios, puntuación y límites de la lista permitida de comandos.
+
+
+## Alpha 0.4.0-alpha07
+
+- El diagnóstico de activación se conserva entre aperturas y distingue cierres del proceso principal y del proceso `:wakeword`.
+- Cuando Android reporta el motivo de salida, JARVIS incluye tipo de proceso, código de salida, memoria PSS/RSS y disponibilidad de traza.
+- Qwen recibe instrucciones más estrictas de español natural, capacidades reales y estilo breve; se reduce la temperatura.
+- Saludos y preguntas básicas sobre capacidades se responden determinísticamente para evitar errores de fluidez del modelo pequeño.
+- El modelo no recibe nuevas herramientas ni permisos.

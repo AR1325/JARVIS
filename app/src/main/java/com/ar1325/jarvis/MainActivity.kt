@@ -160,7 +160,8 @@ class MainActivity : ComponentActivity() {
             val failedExplicitly = status.startsWith("Detector detenido") ||
                 status.startsWith("No se pudo cargar") ||
                 status.startsWith("No pude iniciar") ||
-                status.startsWith("Android rechazó")
+                status.startsWith("Android rechazó") ||
+                status.startsWith("Falta uno o más archivos")
             if (!running && (stoppedNormally || failedExplicitly)) {
                 wakeWordAttemptPending = false
                 wakeWordDiagnosticsPrefs.edit()

@@ -2,7 +2,7 @@ package com.ar1325.jarvis.platform.media
 
 import android.content.ComponentName
 import android.content.Context
-import android.media.MediaSessionManager
+import android.media.session.MediaSessionManager
 import android.media.session.MediaController
 import android.media.session.PlaybackState
 import android.service.notification.NotificationListenerService

@@ -52,9 +52,12 @@ class JarvisUserService : IJarvisUserService.Stub() {
                 "Android rechazó la solicitud para $actionLabel el Wi-Fi: $detail"
             } else {
                 val detail = output.take(160)
+                val wirelessDebugWarning = if (enabled) "" else
+                    " Si Shizuku depende de depuración inalámbrica, puede desconectarse; quizá debas reactivar Wi-Fi manualmente."
                 "Android aceptó la solicitud para $actionLabel el Wi-Fi." +
-                    if (detail.isNotBlank()) " Respuesta: $detail" else
-                        " Comprueba el icono de Wi-Fi para confirmar el estado final."
+                    (if (detail.isNotBlank()) " Respuesta: $detail" else
+                        " Comprueba el icono de Wi-Fi para confirmar el estado final.") +
+                    wirelessDebugWarning
             }
         } catch (exception: InterruptedException) {
             Thread.currentThread().interrupt()

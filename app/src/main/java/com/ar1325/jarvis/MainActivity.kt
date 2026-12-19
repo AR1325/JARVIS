@@ -190,11 +190,7 @@ class MainActivity : ComponentActivity() {
                 .apply()
 
             val stoppedNormally = status.startsWith("Escucha de activación detenida")
-            val failedExplicitly = status.startsWith("Detector detenido") ||
-                status.startsWith("No se pudo cargar") ||
-                status.startsWith("No pude iniciar") ||
-                status.startsWith("Android rechazó") ||
-                status.startsWith("Falta uno o más archivos")
+            val failedExplicitly = WakeWordFailureClassifier.isExplicitFailure(status)
             if (!running && (stoppedNormally || failedExplicitly)) {
                 wakeWordAttemptPending = false
                 wakeWordDiagnosticsPrefs.edit()
@@ -472,14 +468,9 @@ class MainActivity : ComponentActivity() {
         if (latestExit != null) {
             if (latestExit.timestamp > wakeWordLastReportedExitTimestamp) {
                 val savedStatus = wakeWordDiagnosticsPrefs.getString("last_status", null)
-                val specificFailure = savedStatus?.takeIf {
-                    it.startsWith("Detector detenido") ||
-                        it.startsWith("No pude iniciar") ||
-                        it.startsWith("Android rechazó") ||
-                        it.startsWith("No se pudo cargar") ||
-                        it.startsWith("No hay reconocimiento") ||
-                        it.startsWith("Falta uno o más archivos")
-                }
+                val specificFailure = savedStatus?.takeIf(
+                    WakeWordFailureClassifier::isExplicitFailure
+                )
                 // Preserve the actual service error instead of replacing it with a generic process exit.
                 wakeWordStatus = specificFailure ?: describeProcessExit(latestExit, serviceRunning)
                 wakeWordLastReportedExitTimestamp = latestExit.timestamp

@@ -25,6 +25,7 @@ import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.RequiresApi
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -465,8 +466,12 @@ class MainActivity : ComponentActivity() {
             (notification == null ||
                 notification.flags and Notification.FLAG_ONGOING_EVENT != 0)
 
-        val latestExit = findLatestWakeWordRelatedExit()
-        if (latestExit != null) {
+        val latestExit = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            findLatestWakeWordRelatedExit()
+        } else {
+            null
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && latestExit != null) {
             if (latestExit.timestamp > wakeWordLastReportedExitTimestamp) {
                 val savedStatus = wakeWordDiagnosticsPrefs.getString("last_status", null)
                 val specificFailure = savedStatus?.takeIf(
@@ -509,6 +514,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.R)
     private fun findLatestWakeWordRelatedExit(): ApplicationExitInfo? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R ||
             wakeWordServiceLaunchTimeMs <= 0L ||
@@ -530,6 +536,7 @@ class MainActivity : ComponentActivity() {
         }.getOrNull()
     }
 
+    @RequiresApi(Build.VERSION_CODES.R)
     private fun describeProcessExit(
         exit: ApplicationExitInfo,
         wakeWordServiceStillRunning: Boolean

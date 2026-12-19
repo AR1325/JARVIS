@@ -14,6 +14,7 @@ sealed interface AssistantCommand {
     data object DisableWifi : AssistantCommand
     data class OpenApp(val appName: String) : AssistantCommand
     data class SetScreenBrightness(val percent: Int) : AssistantCommand
+    data class AdjustScreenBrightness(val deltaPercent: Int) : AssistantCommand
     data class SetBatterySaverEnabled(val enabled: Boolean) : AssistantCommand
     data class SetAutoRotateEnabled(val enabled: Boolean) : AssistantCommand
     data class SetAutoBrightnessEnabled(val enabled: Boolean) : AssistantCommand
@@ -25,8 +26,23 @@ object CommandRouter {
     private val playPhrases = setOf(
         "menea la chapa", "pon musica", "pon la musica", "pon algo de musica",
         "ponme musica", "ponme algo de musica", "reproduce musica",
-        "reproducir musica", "dale play", "pon play", "sigue la musica",
-        "continua la musica"
+        "reproduce la musica", "reproducir musica", "dale play", "pon play",
+        "sigue la musica", "continua la musica"
+    )
+    private val brightnessUpPhrases = setOf(
+        "sube brillo", "sube el brillo", "sube la luminosidad",
+        "aumenta brillo", "aumenta el brillo", "aumenta la luminosidad",
+        "incrementa el brillo", "mas brillo", "mas luminosidad",
+        "sube un poco el brillo", "aumenta un poco el brillo",
+        "haz la pantalla mas brillante"
+    )
+    private val brightnessDownPhrases = setOf(
+        "baja brillo", "baja el brillo", "baja la luminosidad",
+        "reduce brillo", "reduce el brillo", "reduce la luminosidad",
+        "disminuye el brillo", "menos brillo", "menos luminosidad",
+        "baja un poco el brillo", "reduce un poco el brillo",
+        "bajame un poco la luminosidad", "bajame un poco el brillo",
+        "haz la pantalla menos brillante"
     )
     private val pausePhrases = setOf(
         "pausa", "pausa la musica", "pausa la reproduccion", "deten la musica",
@@ -93,19 +109,23 @@ object CommandRouter {
         "estado de bateria", "como esta la bateria", "porcentaje de bateria"
     )
     private val brightnessPattern = Regex(
-        """^(?:(?:pon|ajusta|establece|cambia) )?(?:el )?brillo (?:al|a|en) (100|[1-9]?\d)(?: ?%| por ciento)?$"""
+        """^(?:(?:pon|ponme|ajusta|ajustame|establece|cambia|sube|aumenta|baja|reduce|disminuye) )?(?:el )?(?:brillo|luminosidad)(?: de (?:la )?(?:pantalla|display))? (?:al|a|en|hasta) (100|[1-9]?\d)(?: ?%| por ciento)?$"""
     )
 
     fun route(input: String): AssistantCommand {
         val command = normalize(input).removePrefix("jarvis ").trim()
         val brightness = brightnessPattern.matchEntire(command)?.groupValues?.getOrNull(1)?.toIntOrNull()
         return when {
-            command in playPhrases -> AssistantCommand.PlayMedia
+            command in playPhrases || playPhrases.any { phrase ->
+                phrase.length > 7 && command.startsWith("$phrase ")
+            } -> AssistantCommand.PlayMedia
             command in pausePhrases -> AssistantCommand.PauseMedia
             command in nextPhrases -> AssistantCommand.NextTrack
             command in previousPhrases -> AssistantCommand.PreviousTrack
             command in volumeUpPhrases -> AssistantCommand.VolumeUp
             command in volumeDownPhrases -> AssistantCommand.VolumeDown
+            command in brightnessUpPhrases -> AssistantCommand.AdjustScreenBrightness(15)
+            command in brightnessDownPhrases -> AssistantCommand.AdjustScreenBrightness(-15)
             command in enableWifiPhrases -> AssistantCommand.EnableWifi
             command in disableWifiPhrases -> AssistantCommand.DisableWifi
             command in enableBatterySaverPhrases -> AssistantCommand.SetBatterySaverEnabled(true)

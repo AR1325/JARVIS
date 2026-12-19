@@ -88,6 +88,12 @@ class MainActivity : ComponentActivity() {
     private var conversationResetJob: Job? = null
     private var shizukuBindRequested = false
     private var remoteShizukuService: IJarvisUserService? = null
+    private data class PendingShizukuCommand(
+        val label: String,
+        val speakResponse: Boolean,
+        val operation: (IJarvisUserService) -> String
+    )
+    private var pendingShizukuCommand: PendingShizukuCommand? = null
 
     private val shizukuUserServiceArgs by lazy(LazyThreadSafetyMode.NONE) {
         Shizuku.UserServiceArgs(
@@ -237,7 +243,14 @@ class MainActivity : ComponentActivity() {
                 val result = runCatching { remote.getRuntimeInfo() }
                     .getOrElse { "El servicio respondió con error: ${it.message ?: "error remoto"}." }
                 kotlinx.coroutines.withContext(Dispatchers.Main) {
-                    if (!isDestroyed) shizukuDiagnostics = result
+                    if (!isDestroyed) {
+                        shizukuDiagnostics = result
+                        val pending = pendingShizukuCommand
+                        if (pending != null) {
+                            pendingShizukuCommand = null
+                            executeBoundShizukuCommand(remote, pending)
+                        }
+                    }
                 }
             }
         }
@@ -372,6 +385,7 @@ class MainActivity : ComponentActivity() {
                     onResetConversation = ::startNewConversation,
                     onCopyResponse = ::copyResponse,
                     onSpeakResponse = ::speakResponse,
+                    onExportChat = ::copyResponse,
                     onRunCommand = { command -> runCommand(command, speakResponse = false) }
                 )
             }
@@ -442,7 +456,17 @@ class MainActivity : ComponentActivity() {
         val latestExit = findLatestWakeWordRelatedExit()
         if (latestExit != null) {
             if (latestExit.timestamp > wakeWordLastReportedExitTimestamp) {
-                wakeWordStatus = describeProcessExit(latestExit, serviceRunning)
+                val savedStatus = wakeWordDiagnosticsPrefs.getString("last_status", null)
+                val specificFailure = savedStatus?.takeIf {
+                    it.startsWith("Detector detenido") ||
+                        it.startsWith("No pude iniciar") ||
+                        it.startsWith("Android rechazó") ||
+                        it.startsWith("No se pudo cargar") ||
+                        it.startsWith("No hay reconocimiento") ||
+                        it.startsWith("Falta uno o más archivos")
+                }
+                // Preserve the actual service error instead of replacing it with a generic process exit.
+                wakeWordStatus = specificFailure ?: describeProcessExit(latestExit, serviceRunning)
                 wakeWordLastReportedExitTimestamp = latestExit.timestamp
                 wakeWordCrashReported = true
                 wakeWordAttemptPending = false
@@ -492,8 +516,7 @@ class MainActivity : ComponentActivity() {
                 .orEmpty()
                 .asSequence()
                 .filter { exit ->
-                    (exit.processName == packageName ||
-                        exit.processName == "$packageName:wakeword") &&
+                    exit.processName == "$packageName:wakeword" &&
                         exit.timestamp >= wakeWordServiceLaunchTimeMs
                 }
                 .maxByOrNull { it.timestamp }
@@ -605,6 +628,14 @@ class MainActivity : ComponentActivity() {
             getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_ASSISTANT)
         } else {
             false
+        }
+
+        // Shizuku may already be authorized before JARVIS returns to the foreground.
+        if (shizukuState == ShizukuState.READY &&
+            !isShizukuServiceConnected &&
+            !shizukuBindRequested
+        ) {
+            bindShizukuUserService()
         }
     }
 
@@ -962,6 +993,9 @@ class MainActivity : ComponentActivity() {
             is AssistantCommand.SetScreenBrightness -> executeShizukuCommand("Ajustando el brillo", speakResponse) {
                 it.setScreenBrightness(command.percent)
             }
+            is AssistantCommand.AdjustScreenBrightness -> executeShizukuCommand("Ajustando el brillo", speakResponse) {
+                it.adjustScreenBrightness(command.deltaPercent)
+            }
             is AssistantCommand.SetBatterySaverEnabled -> executeShizukuCommand("Cambiando el ahorro de batería", speakResponse) {
                 it.setBatterySaverEnabled(command.enabled)
             }
@@ -991,27 +1025,51 @@ class MainActivity : ComponentActivity() {
         speakResponse: Boolean,
         operation: (IJarvisUserService) -> String
     ) {
-        val remote = remoteShizukuService
-        if (ShizukuGateway.state() != ShizukuState.READY ||
-            !isShizukuServiceConnected ||
-            remote == null
-        ) {
-            feedback = "Para $actionLabel necesito Shizuku iniciado, autorizado y conectado."
+        val state = ShizukuGateway.state()
+        if (state != ShizukuState.READY) {
+            feedback = when (state) {
+                ShizukuState.NOT_RUNNING ->
+                    "Shizuku no está iniciado. Ábrelo e inicia su servicio mediante depuración inalámbrica."
+                ShizukuState.PERMISSION_REQUIRED ->
+                    "JARVIS todavía no tiene autorización de Shizuku. Autoriza el acceso y vuelve a intentarlo."
+                ShizukuState.UNSUPPORTED -> "La versión de Shizuku no es compatible. Actualízala."
+                ShizukuState.ERROR -> "No pude consultar el estado de Shizuku."
+                ShizukuState.READY -> "Shizuku está listo."
+            }
+            if (state == ShizukuState.PERMISSION_REQUIRED) requestShizuku()
             if (speakResponse) speechOutput.speak(feedback)
             return
         }
 
-        feedback = "$actionLabel…"
+        val remote = remoteShizukuService
+        if (!isShizukuServiceConnected || remote == null) {
+            pendingShizukuCommand = PendingShizukuCommand(actionLabel, speakResponse, operation)
+            feedback = "Solicitando a Shizuku la conexión segura para $actionLabel…"
+            bindShizukuUserService()
+            return
+        }
+
+        executeBoundShizukuCommand(
+            remote,
+            PendingShizukuCommand(actionLabel, speakResponse, operation)
+        )
+    }
+
+    private fun executeBoundShizukuCommand(
+        remote: IJarvisUserService,
+        command: PendingShizukuCommand
+    ) {
+        feedback = "\${command.label}…"
         activityScope.launch {
             val result = kotlinx.coroutines.withContext(Dispatchers.IO) {
-                runCatching { operation(remote) }
+                runCatching { command.operation(remote) }
                     .getOrElse {
-                        "La operación falló: ${it.message ?: "Shizuku se desconectó"}."
+                        "La operación falló: \${it.message ?: "Shizuku se desconectó"}."
                     }
             }
             if (!isDestroyed) {
                 feedback = result
-                if (speakResponse) speechOutput.speak(result)
+                if (command.speakResponse) speechOutput.speak(result)
             }
         }
     }
@@ -1028,7 +1086,7 @@ class MainActivity : ComponentActivity() {
             return
         }
         clipboard.setPrimaryClip(ClipData.newPlainText("Respuesta de JARVIS", text))
-        Toast.makeText(this, "Respuesta copiada", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Contenido copiado", Toast.LENGTH_SHORT).show()
     }
 
     private fun speakResponse(text: String) {

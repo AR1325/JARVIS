@@ -133,12 +133,35 @@ class CommandRouterTest {
     }
 
     @Test
-    fun newSystemActionsRejectCompoundOrUnrelatedRequests() {
+    fun brightnessAdjustmentsAcceptNaturalPhrasesAndKeepCompoundCommandsOut() {
         assertEquals(
             AssistantCommand.Unknown("activa el ahorro de batería y apaga el wifi"),
             CommandRouter.route("activa el ahorro de batería y apaga el wifi")
         )
-        assertEquals(AssistantCommand.Unknown("sube el brillo"), CommandRouter.route("sube el brillo"))
+        assertEquals(
+            AssistantCommand.AdjustScreenBrightness(15),
+            CommandRouter.route("sube el brillo")
+        )
+        assertEquals(
+            AssistantCommand.AdjustScreenBrightness(-15),
+            CommandRouter.route("bájame un poco la luminosidad")
+        )
+        assertEquals(
+            AssistantCommand.SetScreenBrightness(72),
+            CommandRouter.route("aumenta el brillo de la pantalla a 72%")
+        )
+    }
+
+    @Test
+    fun mediaPlaybackAcceptsTrackOrPlaylistDetailsAfterTheCommand() {
+        assertEquals(
+            AssistantCommand.PlayMedia,
+            CommandRouter.route("reproduce música de rock")
+        )
+        assertEquals(
+            AssistantCommand.PlayMedia,
+            CommandRouter.route("pon la música de mi lista")
+        )
     }
 
     @Test

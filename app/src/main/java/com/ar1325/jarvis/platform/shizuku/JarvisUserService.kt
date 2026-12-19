@@ -49,6 +49,46 @@ class JarvisUserService : IJarvisUserService.Stub() {
         return "Solicité un brillo del $percent por ciento. El brillo automático quedó desactivado."
     }
 
+    override fun adjustScreenBrightness(deltaPercent: Int): String {
+        requirePrivilegedIdentity()?.let { return it }
+        if (deltaPercent !in -50..50 || deltaPercent == 0) {
+            return "El ajuste relativo del brillo debe estar entre 1 y 50 puntos."
+        }
+
+        val current = readIntegerSetting("system", "screen_brightness") ?: 128
+        val delta = ((deltaPercent / 100.0) * 255.0).toInt()
+        val target = (current + delta).coerceIn(1, 255)
+        val modeFailure = runFixedCommand(
+            "/system/bin/settings", "put", "system", "screen_brightness_mode", "0"
+        )
+        if (modeFailure != null) return "No pude cambiar el brillo a modo manual: $modeFailure"
+
+        val failure = runFixedCommand(
+            "/system/bin/settings", "put", "system", "screen_brightness", target.toString()
+        )
+        if (failure != null) return "No pude ajustar el brillo: $failure"
+
+        val approximatePercent = (target * 100 / 255).coerceIn(1, 100)
+        return "Brillo ajustado aproximadamente al $approximatePercent por ciento."
+    }
+
+    private fun readIntegerSetting(namespace: String, key: String): Int? {
+        return try {
+            val process = ProcessBuilder(
+                "/system/bin/settings", "get", namespace, key
+            ).redirectErrorStream(true).start()
+            val output = process.inputStream.bufferedReader().use { it.readText().trim() }
+            if (!process.waitFor(8, TimeUnit.SECONDS) || process.exitValue() != 0) {
+                process.destroyForcibly()
+                null
+            } else {
+                output.toIntOrNull()
+            }
+        } catch (exception: Exception) {
+            null
+        }
+    }
+
     override fun setAutoBrightnessEnabled(enabled: Boolean): String {
         requirePrivilegedIdentity()?.let { return it }
         val mode = if (enabled) "1" else "0"

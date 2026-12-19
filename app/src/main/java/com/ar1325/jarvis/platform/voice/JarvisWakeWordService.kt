@@ -179,7 +179,19 @@ class JarvisWakeWordService : Service() {
         getSystemService(NotificationManager::class.java)
             .notify(NOTIFICATION_ID, buildNotification(message))
         WakeWordRuntimeState.status = message
+        persistDiagnosticStatus(message, WakeWordRuntimeState.isRunning)
         publishStatus()
+    }
+
+    private fun persistDiagnosticStatus(message: String, running: Boolean, failed: Boolean = false) {
+        val editor = getSharedPreferences("wake_word_diagnostics", MODE_PRIVATE).edit()
+            .putString("last_status", message)
+            .putBoolean("service_running", running)
+        if (failed) {
+            editor.putBoolean("attempt_pending", false)
+                .putBoolean("exit_reported", false)
+        }
+        editor.commit()
     }
 
     private fun failAndStop(message: String, cause: Throwable? = null, startId: Int? = null) {
@@ -189,6 +201,7 @@ class JarvisWakeWordService : Service() {
         isWaitingForCommand = false
         WakeWordRuntimeState.isRunning = false
         WakeWordRuntimeState.status = message
+        persistDiagnosticStatus(message, running = false, failed = true)
         Log.e(TAG, message, cause)
 
         mainHandler.post {
@@ -538,6 +551,7 @@ class JarvisWakeWordService : Service() {
             AssistantCommand.VolumeDown -> volumeSkill.lower()
             AssistantCommand.EnableWifi, AssistantCommand.DisableWifi,
             is AssistantCommand.SetScreenBrightness,
+            is AssistantCommand.AdjustScreenBrightness,
             is AssistantCommand.SetBatterySaverEnabled,
             is AssistantCommand.SetAutoRotateEnabled,
             is AssistantCommand.SetAutoBrightnessEnabled -> SkillResult(
@@ -592,6 +606,7 @@ class JarvisWakeWordService : Service() {
         if (!terminalFailure) {
             WakeWordRuntimeState.isRunning = false
             WakeWordRuntimeState.status = "Escucha de activación detenida."
+            persistDiagnosticStatus(WakeWordRuntimeState.status, running = false)
         }
 
         val recorderToStop = audioRecord

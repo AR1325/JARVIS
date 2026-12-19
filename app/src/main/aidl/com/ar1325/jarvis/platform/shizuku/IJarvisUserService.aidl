@@ -13,4 +13,5 @@ interface IJarvisUserService {
     String setBatterySaverEnabled(boolean enabled) = 5;
     String setAutoRotateEnabled(boolean enabled) = 6;
     String setAutoBrightnessEnabled(boolean enabled) = 7;
+    String adjustScreenBrightness(int deltaPercent) = 8;
 }

@@ -62,7 +62,7 @@ jobs:
           grep -q "@jarvis" app/src/main/assets/jarvis_wake/keywords.txt
 
       - name: Run unit tests and build debug APK
-        run: ./gradlew --no-daemon testDebugUnitTest assembleDebug
+        run: ./gradlew --no-daemon testDebugUnitTest lintDebug assembleDebug
 
       - name: Verify APK signature and report fingerprints
         shell: bash

@@ -183,6 +183,69 @@ class LocalAiEngine(
         }
     }
 
+    /**
+     * Extracts only explicit, first-person knowledge from one user utterance.
+     * The extractor uses a short-lived conversation on the already-loaded engine,
+     * so it does not initialize a second model runtime.
+     */
+    suspend fun extractKnowledge(userMessage: String): List<com.ar1325.jarvis.core.memory.KnowledgeCandidate> =
+        mutex.withLock {
+            val activeEngine = engine
+                ?: return@withLock com.ar1325.jarvis.core.memory.KnowledgeCandidateExtractor
+                    .fromExplicitText(userMessage)
+
+            withContext(Dispatchers.IO) {
+                val extractor = activeEngine.createConversation(
+                    ConversationConfig(
+                        initialMessages = emptyList(),
+                        systemInstruction = Contents.of(
+                            """
+                            Eres un extractor conservador de memoria personal.
+                            Analiza únicamente el texto escrito o dicho por el usuario que recibirás.
+                            Devuelve exclusivamente un objeto JSON con esta forma:
+                            {"memories":[{"label":"...","type":"PROJECT|INTEREST|GOAL|PREFERENCE|FACT","description":"...","evidence":"...","confidence":0.0,"tags":["..."]}]}
+
+                            REGLAS OBLIGATORIAS:
+                            - Guarda únicamente afirmaciones explícitas en primera persona, proyectos que el usuario afirma estar desarrollando, intereses, objetivos, preferencias o hechos que declara sobre sí mismo.
+                            - "Quiero saber qué es X" es una pregunta, no un interés confirmado. No guardes preguntas, ejemplos hipotéticos, ficción, bromas, suposiciones ni texto citado de otras personas.
+                            - No infieras posesiones, experiencias, relaciones, identidad ni características personales.
+                            - No extraigas salud, diagnósticos, religión, ideología política, orientación sexual, vida sexual, antecedentes penales, secretos ni credenciales.
+                            - Cada evidencia debe ser un fragmento literal y comprobable del mensaje original.
+                            - Si no hay una afirmación clara, responde {"memories":[]}.
+                            - Máximo 4 memorias; etiquetas breves; confianza entre 0 y 1.
+                            - No escribas Markdown ni explicaciones fuera del JSON.
+                            """.trimIndent()
+                        ),
+                        samplerConfig = SamplerConfig(
+                            topK = 20,
+                            topP = 0.75,
+                            temperature = 0.10
+                        ),
+                        thinkingConfig = ThinkingConfig(
+                            enableThinking = false,
+                            thinkingTokenBudget = 0
+                        ),
+                        maxOutputToken = 320
+                    )
+                )
+
+                try {
+                    val output = StringBuilder()
+                    extractor.sendMessageStream(userMessage.take(700)).collect { chunk ->
+                        output.append(chunk.toString())
+                    }
+                    com.ar1325.jarvis.core.memory.KnowledgeCandidateExtractor
+                        .parseModelOutput(output.toString(), userMessage)
+                        .ifEmpty {
+                            com.ar1325.jarvis.core.memory.KnowledgeCandidateExtractor
+                                .fromExplicitText(userMessage)
+                        }
+                } finally {
+                    runCatching { extractor.close() }
+                }
+            }
+        }
+
     suspend fun unload() = mutex.withLock {
         withContext(Dispatchers.IO) {
             runCatching { conversation?.close() }

@@ -132,8 +132,15 @@ class OnDeviceSpeechInput(context: Context) {
                 onFinished(false, status.message)
                 return@checkSpanishModelSupport
             }
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                onFinished(
+                    false,
+                    "La descarga del modelo offline requiere Android 13 o posterior."
+                )
+                return@checkSpanishModelSupport
+            }
 
-            if (Build.VERSION.SDK_INT < 34) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                 var downloadRecognizer: SpeechRecognizer? = null
                 try {
                     val active = SpeechRecognizer.createOnDeviceSpeechRecognizer(appContext)
@@ -203,7 +210,11 @@ class OnDeviceSpeechInput(context: Context) {
         onFailure: (String) -> Unit,
         onFinished: () -> Unit
     ): Boolean {
-        if (!isAvailable()) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            onFailure("El reconocimiento completamente local requiere Android 12 o posterior. JARVIS no usará reconocimiento en la nube.")
+            return false
+        }
+        if (!SpeechRecognizer.isOnDeviceRecognitionAvailable(appContext)) {
             onFailure("Este teléfono no ofrece un reconocedor local compatible. JARVIS no usará reconocimiento en la nube.")
             return false
         }

@@ -112,7 +112,7 @@ La pantalla principal usa un hilo de chat y un cajón lateral para herramientas.
 
 ## JARVIS 0.4.0-alpha22
 
-- Se restaura la detección de salidas tanto del proceso principal como del proceso aislado `:wakeword`, asociadas al intento de activación más reciente.
+- Se restaura la detección de salidas tanto del proceso principal como del proceso secundario `:wakeword`, asociadas al intento de activación más reciente.
 - El diagnóstico identifica explícitamente el proceso que terminó para distinguir un cierre de la interfaz de un fallo del detector.
 - Pruebas unitarias para clasificar el proceso principal, el servicio de activación y procesos ajenos.
 - CI verifica la firma del APK y publica en el resumen el SHA-256 del archivo y la huella SHA-256 del certificado.

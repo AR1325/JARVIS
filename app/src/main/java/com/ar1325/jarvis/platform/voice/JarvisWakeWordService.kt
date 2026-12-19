@@ -6,7 +6,10 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
 import android.Manifest
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.AudioFormat
@@ -39,6 +42,7 @@ import com.k2fsa.sherpa.onnx.KeywordSpotterConfig
 import com.k2fsa.sherpa.onnx.OnlineModelConfig
 import com.k2fsa.sherpa.onnx.OnlineTransducerModelConfig
 import java.io.File
+import java.util.UUID
 import kotlin.concurrent.thread
 
 /**
@@ -58,6 +62,10 @@ class JarvisWakeWordService : Service() {
         const val ACTION_STATUS_CHANGED = "com.ar1325.jarvis.action.WAKE_WORD_STATUS_CHANGED"
         const val EXTRA_RUNNING = "running"
         const val EXTRA_STATUS = "status"
+        const val ACTION_CONVERSATION_REQUEST = "com.ar1325.jarvis.action.CONVERSATION_REQUEST"
+        const val ACTION_CONVERSATION_RESPONSE = "com.ar1325.jarvis.action.CONVERSATION_RESPONSE"
+        const val EXTRA_CONVERSATION_ID = "conversation_request_id"
+        const val EXTRA_CONVERSATION_TEXT = "conversation_text"
 
         private const val TAG = "JarvisWakeWord"
         private const val CHANNEL_ID = "jarvis_wake_word"
@@ -83,12 +91,42 @@ class JarvisWakeWordService : Service() {
     private var spottingThread: Thread? = null
     private var recognizer: SpeechRecognizer? = null
     private var recognitionGeneration = 0L
+    private var conversationReceiverRegistered = false
+    private var pendingConversationRequestId: String? = null
+    private var pendingConversationTimeout: Runnable? = null
+
+    private val conversationResponseReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != ACTION_CONVERSATION_RESPONSE) return
+            val requestId = intent.getStringExtra(EXTRA_CONVERSATION_ID) ?: return
+            if (requestId != pendingConversationRequestId || isDestroyed) return
+
+            pendingConversationRequestId = null
+            pendingConversationTimeout?.let(mainHandler::removeCallbacks)
+            pendingConversationTimeout = null
+
+            val response = intent.getStringExtra(EXTRA_CONVERSATION_TEXT)
+                ?.trim()?.take(500)
+                ?.takeIf(String::isNotBlank)
+                ?: "No recibí una respuesta válida del modelo local."
+            WakeWordRuntimeState.status = response
+            updateNotification(response)
+            speakAndResume(response)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
         // Keep service creation lightweight. Android requires a microphone
         // foreground service to promote itself promptly after startForegroundService().
         createNotificationChannel()
+        ContextCompat.registerReceiver(
+            this,
+            conversationResponseReceiver,
+            IntentFilter(ACTION_CONVERSATION_RESPONSE),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        conversationReceiverRegistered = true
         Log.i(TAG, "Servicio de activación creado; inicialización diferida hasta entrar en primer plano.")
     }
 
@@ -590,7 +628,13 @@ class JarvisWakeWordService : Service() {
     }
 
     private fun executeRecognizedCommand(rawCommand: String) {
-        val result = when (val command = CommandRouter.route(rawCommand)) {
+        val routedCommand = CommandRouter.route(rawCommand)
+        if (routedCommand is AssistantCommand.Unknown) {
+            forwardToLocalConversation(rawCommand)
+            return
+        }
+
+        val result = when (val command = routedCommand) {
             AssistantCommand.PlayMedia -> mediaPlaybackSkill.execute(MediaAction.PLAY)
             AssistantCommand.PauseMedia -> mediaPlaybackSkill.execute(MediaAction.PAUSE)
             AssistantCommand.NextTrack -> mediaPlaybackSkill.execute(MediaAction.NEXT)
@@ -617,6 +661,38 @@ class JarvisWakeWordService : Service() {
         WakeWordRuntimeState.status = result.message
         updateNotification(result.message)
         speakAndResume(result.message)
+    }
+
+    private fun forwardToLocalConversation(rawCommand: String) {
+        if (pendingConversationRequestId != null) {
+            speakAndResume("Todavía estoy procesando la consulta anterior.")
+            return
+        }
+
+        val requestId = UUID.randomUUID().toString()
+        pendingConversationRequestId = requestId
+        WakeWordRuntimeState.status = "Procesando tu mensaje con la conversación local…"
+        updateNotification(WakeWordRuntimeState.status)
+
+        val timeout = Runnable {
+            if (pendingConversationRequestId != requestId || isDestroyed) return@Runnable
+            pendingConversationRequestId = null
+            pendingConversationTimeout = null
+            val message = "No pude conectar con el motor de conversación. Abre JARVIS y vuelve a intentarlo."
+            WakeWordRuntimeState.status = message
+            updateNotification(message)
+            speakAndResume(message)
+        }
+        pendingConversationTimeout = timeout
+        mainHandler.postDelayed(timeout, 40_000L)
+
+        sendBroadcast(
+            Intent(ACTION_CONVERSATION_REQUEST)
+                .setPackage(packageName)
+                .putExtra(EXTRA_CONVERSATION_ID, requestId)
+                .putExtra(EXTRA_CONVERSATION_TEXT, rawCommand.take(700))
+        )
+        Log.i(TAG, "La transcripción se envió al núcleo conversacional local.")
     }
 
     private fun speakAndResume(message: String) {
@@ -705,7 +781,14 @@ class JarvisWakeWordService : Service() {
             runCatching { speechOutput.release() }
         }
 
+        pendingConversationTimeout?.let(mainHandler::removeCallbacks)
+        pendingConversationTimeout = null
+        pendingConversationRequestId = null
         mainHandler.removeCallbacksAndMessages(null)
+        if (conversationReceiverRegistered) {
+            runCatching { unregisterReceiver(conversationResponseReceiver) }
+            conversationReceiverRegistered = false
+        }
         publishStatus()
         if (foregroundStarted) {
             if (terminalFailure) {

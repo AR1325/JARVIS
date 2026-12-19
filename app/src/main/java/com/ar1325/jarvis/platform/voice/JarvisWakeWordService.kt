@@ -105,6 +105,7 @@ class JarvisWakeWordService : Service() {
             pendingConversationTimeout?.let(mainHandler::removeCallbacks)
             pendingConversationTimeout = null
 
+            recordDiagnosticStage("reproducir respuesta conversacional por TTS")
             val response = intent.getStringExtra(EXTRA_CONVERSATION_TEXT)
                 ?.trim()?.take(500)
                 ?.takeIf(String::isNotBlank)
@@ -268,6 +269,15 @@ class JarvisWakeWordService : Service() {
         editor.commit()
     }
 
+    private fun recordDiagnosticStage(stage: String) {
+        val now = System.currentTimeMillis()
+        getSharedPreferences("wake_word_diagnostics", MODE_PRIVATE).edit()
+            .putString("active_stage", stage)
+            .putLong("active_stage_started_ms", now)
+            .commit()
+        Log.i(TAG, "Etapa de activación: $stage")
+    }
+
     private fun failAndStop(message: String, cause: Throwable? = null, startId: Int? = null) {
         if (terminalFailure || isDestroyed) return
         terminalFailure = true
@@ -306,6 +316,7 @@ class JarvisWakeWordService : Service() {
             var recorder: AudioRecord? = null
             var wakeWordDetected = false
             var stage = "validar los archivos del detector"
+            recordDiagnosticStage(stage)
 
             try {
                 val directory = modelRepository.modelDirectory()
@@ -324,6 +335,7 @@ class JarvisWakeWordService : Service() {
                 }
 
                 stage = "inicializar Sherpa-ONNX"
+                recordDiagnosticStage(stage)
                 val modelConfig = OnlineModelConfig(
                     transducer = OnlineTransducerModelConfig(
                         encoder = File(directory, WakeWordModelRepository.ENCODER).absolutePath,
@@ -350,7 +362,8 @@ class JarvisWakeWordService : Service() {
                 spotter = KeywordSpotter(config = kwsConfig)
                 stream = spotter.createStream()
 
-                stage = "abrir el micrófono a 16 kHz"
+                stage = "calcular buffer e iniciar AudioRecord a 16 kHz"
+                recordDiagnosticStage(stage)
                 val minimumBuffer = AudioRecord.getMinBufferSize(
                     SAMPLE_RATE,
                     CHANNEL_CONFIG,
@@ -370,7 +383,8 @@ class JarvisWakeWordService : Service() {
                 WakeWordRuntimeState.status = "Escuchando «Jarvis» sin conexión."
                 mainHandler.post { updateNotification(WakeWordRuntimeState.status) }
 
-                stage = "procesar el audio del micrófono"
+                stage = "procesar audio del micrófono"
+                recordDiagnosticStage(stage)
                 val buffer = ShortArray(SAMPLE_RATE / 10)
                 while (wakeWordCycle.isSpotting && !isDestroyed) {
                     val count = recorder.read(buffer, 0, buffer.size)
@@ -404,14 +418,16 @@ class JarvisWakeWordService : Service() {
                 if (!isDestroyed) {
                     failAndStop(
                         "No se pudo cargar la librería nativa de Sherpa-ONNX (${linkage.javaClass.simpleName}).",
-                        linkage
+                        linkage,
+                        stage = stage
                     )
                 }
             } catch (exception: Exception) {
                 if (!isDestroyed) {
                     failAndStop(
                         "Detector detenido al $stage: ${exception.message ?: exception.javaClass.simpleName}.",
-                        exception
+                        exception,
+                        stage = stage
                     )
                 }
             } finally {
@@ -490,6 +506,7 @@ class JarvisWakeWordService : Service() {
     private fun onWakeWordDetected() {
         if (isDestroyed || !wakeWordCycle.isRecognizing) return
 
+        recordDiagnosticStage("inicializar componentes de respuesta y TTS")
         try {
             initializeCommandDependencies()
         } catch (linkage: LinkageError) {
@@ -512,6 +529,7 @@ class JarvisWakeWordService : Service() {
     }
 
     private fun startCommandRecognition() {
+        recordDiagnosticStage("crear reconocedor offline de Android")
         val generation = ++recognitionGeneration
 
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
@@ -530,6 +548,7 @@ class JarvisWakeWordService : Service() {
             activeRecognizer.setRecognitionListener(object : RecognitionListener {
                 override fun onReadyForSpeech(params: android.os.Bundle?) {
                     if (isDestroyed || generation != recognitionGeneration) return
+                    recordDiagnosticStage("capturar orden con SpeechRecognizer")
                     WakeWordRuntimeState.status = "Escuchando tu orden…"
                     updateNotification(WakeWordRuntimeState.status)
                 }
@@ -628,6 +647,7 @@ class JarvisWakeWordService : Service() {
     }
 
     private fun executeRecognizedCommand(rawCommand: String) {
+        recordDiagnosticStage("procesar transcripción reconocida")
         val routedCommand = CommandRouter.route(rawCommand)
         if (routedCommand is AssistantCommand.Unknown) {
             forwardToLocalConversation(rawCommand)
@@ -671,6 +691,7 @@ class JarvisWakeWordService : Service() {
 
         val requestId = UUID.randomUUID().toString()
         pendingConversationRequestId = requestId
+        recordDiagnosticStage("esperar respuesta del núcleo conversacional principal")
         WakeWordRuntimeState.status = "Procesando tu mensaje con la conversación local…"
         updateNotification(WakeWordRuntimeState.status)
 
@@ -701,6 +722,7 @@ class JarvisWakeWordService : Service() {
             completeSpeechResponse(expectedGeneration)
         }
         if (!started) {
+            recordDiagnosticStage("TTS no inició; reanudar detector")
             completeSpeechResponse(expectedGeneration)
         } else {
             // TTS completion normally resumes immediately. This is only a safety
@@ -713,6 +735,7 @@ class JarvisWakeWordService : Service() {
 
     private fun completeSpeechResponse(expectedGeneration: Long) {
         if (isDestroyed || terminalFailure || !wakeWordCycle.completeResponse(expectedGeneration)) return
+        recordDiagnosticStage("respuesta terminada; reanudar detector")
         resumeWakeWordAfterResponse()
     }
 
@@ -781,6 +804,7 @@ class JarvisWakeWordService : Service() {
             runCatching { speechOutput.release() }
         }
 
+        if (!terminalFailure) recordDiagnosticStage("servicio detenido normalmente")
         pendingConversationTimeout?.let(mainHandler::removeCallbacks)
         pendingConversationTimeout = null
         pendingConversationRequestId = null

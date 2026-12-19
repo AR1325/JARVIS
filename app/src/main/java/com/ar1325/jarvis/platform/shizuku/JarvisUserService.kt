@@ -74,7 +74,7 @@ class JarvisUserService : IJarvisUserService.Stub() {
     }
 
     private fun readIntegerSetting(namespace: String, key: String): Int? {
-        var process: Process? = null
+        var process: java.lang.Process? = null
         return try {
             process = ProcessBuilder(
                 "/system/bin/settings", "get", namespace, key

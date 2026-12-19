@@ -278,14 +278,20 @@ class JarvisWakeWordService : Service() {
         Log.i(TAG, "Etapa de activación: $stage")
     }
 
-    private fun failAndStop(message: String, cause: Throwable? = null, startId: Int? = null) {
+    private fun failAndStop(message: String, cause: Throwable? = null, startId: Int? = null, stage: String? = null) {
         if (terminalFailure || isDestroyed) return
         terminalFailure = true
         wakeWordCycle.fail()
         WakeWordRuntimeState.isRunning = false
         WakeWordRuntimeState.status = message
+        val preferences = getSharedPreferences("wake_word_diagnostics", MODE_PRIVATE)
+        val failureStage = stage ?: preferences.getString("active_stage", null)
+        preferences.edit()
+            .putString("failed_stage", failureStage)
+            .putLong("failure_timestamp_ms", System.currentTimeMillis())
+            .commit()
         persistDiagnosticStatus(message, running = false, failed = true)
-        Log.e(TAG, message, cause)
+        Log.e(TAG, "Fallo durante la etapa: ${failureStage ?: "etapa no registrada"}. $message", cause)
 
         mainHandler.post {
             if (isDestroyed) return@post

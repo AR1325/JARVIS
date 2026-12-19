@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.sp
 import com.ar1325.jarvis.platform.ai.LocalModelVariant
 import com.ar1325.jarvis.platform.shizuku.ShizukuState
 import com.ar1325.jarvis.platform.voice.SpeechVoiceOption
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
 private val Background = Color(0xFF070D14)

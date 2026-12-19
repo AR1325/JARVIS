@@ -70,7 +70,7 @@ class OfflineSpeechOutput(
                 return@TextToSpeech
             }
 
-            engine.setOnUtteranceProgressListener(utteranceProgressListener)
+            tts?.setOnUtteranceProgressListener(utteranceProgressListener)
             refreshVoices(reportStatus = true)
         }
     }

@@ -171,8 +171,12 @@ class KnowledgeGraphMergerTest {
         )
         val interest = KnowledgeCandidateExtractor.fromExplicitText("Me interesa la inteligencia artificial.")
         val question = KnowledgeCandidateExtractor.fromExplicitText("¿Qué es la inteligencia artificial?")
+        val durableGoal = KnowledgeCandidateExtractor.fromExplicitText("Quiero aprender Python.")
+        val transientCommand = KnowledgeCandidateExtractor.fromExplicitText("Quiero bajar el volumen, por favor.")
 
         assertTrue(project.any { it.kind == KnowledgeKind.PROJECT })
+        assertTrue(durableGoal.any { it.kind == KnowledgeKind.GOAL })
+        assertTrue(transientCommand.isEmpty())
         val goal = KnowledgeCandidateExtractor.fromExplicitText(
             "Me gustaría implementar un mapa de conocimiento."
         )

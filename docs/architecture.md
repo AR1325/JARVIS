@@ -48,7 +48,7 @@ La escucha continua es un prototipo. No se inicia oculta, no se reactiva por sí
 - MediaPlaybackSkill: Play/Pause/Next/Previous en una sesión multimedia activa; si no hay sesión, puede abrir el reproductor configurado y deja claro que la música aún no ha empezado.
 - AudioVolumeSkill: subir y bajar volumen multimedia.
 - AppLaunchSkill: abrir una app a partir de su etiqueta visible.
-- Shizuku Wi-Fi: dos operaciones AIDL tipadas para activar/desactivar Wi-Fi mediante un comando Android fijo; exige UID shell/root y nunca acepta texto arbitrario.
+- Shizuku UserService: operaciones AIDL tipadas para activar/desactivar Wi-Fi, fijar brillo, activar/desactivar brillo automático, ahorro de batería y rotación automática. Exige UID shell/root y nunca acepta texto arbitrario.
 - CommandRouter: normaliza español, mayúsculas, puntuación y tildes.
 
 ### Multimedia
@@ -66,7 +66,7 @@ Orden recomendado:
 3. Shizuku para capacidades con identidad ADB.
 4. AccessibilityService solo cuando no exista API mejor y el usuario lo habilite expresamente.
 
-Shizuku es opcional y no sustituye los permisos de micrófono, no mantiene JARVIS vivo por sí solo y no proporciona root cuando se inicia por depuración inalámbrica. El UserService usa Binder/AIDL con métodos explícitos: diagnóstico y dos acciones de Wi-Fi seleccionadas por booleano. Valida UID shell/root y no expone ejecución shell arbitraria. Su respuesta confirma que Android aceptó la solicitud, no el estado final del radio.
+Shizuku es opcional y no sustituye los permisos de micrófono, no mantiene JARVIS vivo por sí solo y no proporciona root cuando se inicia por depuración inalámbrica. El UserService usa Binder/AIDL con métodos explícitos para diagnóstico, Wi-Fi, brillo, ahorro de batería y rotación. Valida UID shell/root y no expone ejecución shell arbitraria. Cada operación utiliza ejecutables y argumentos fijos; la respuesta confirma la solicitud enviada, no siempre el estado final del ajuste.
 
 ## Seguridad y permisos
 
@@ -96,5 +96,5 @@ Shizuku es opcional y no sustituye los permisos de micrófono, no mantiene JARVI
 - Kotlin Compose plugin 2.5.0.
 - Compose BOM 2024.12.01.
 - compileSdk API 35; targetSdk 35; minSdk 26.
-- Sherpa-ONNX 1.13.5, LiteRT-LM 0.18.0, Shizuku 13.1.5.
+- Sherpa-ONNX 1.13.5, LiteRT-LM 0.21.0, Shizuku 13.1.5.
 - Dependencias del modelo no se incluyen en el APK.

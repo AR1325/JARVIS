@@ -828,6 +828,8 @@ class MainActivity : ComponentActivity() {
                 isWakeWordModelDownloaded = wakeWordRepository.isDownloaded()
                 wakeWordModelStatus = "Detector español descargado. Ya puedes activar «Jarvis»."
                 feedback = wakeWordModelStatus
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (exception: Exception) {
                 wakeWordModelStatus =
                     "No pude descargar el detector: ${exception.message ?: "error desconocido"}."
@@ -947,6 +949,8 @@ class MainActivity : ComponentActivity() {
                     "${variant.displayName} requiere una descarga de ${variant.approximateSize}."
                 }
                 feedback = "Modelo seleccionado: ${variant.displayName}."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (exception: Exception) {
                 modelStatus = "No pude cambiar de modelo: ${exception.message ?: "error desconocido"}."
                 feedback = modelStatus
@@ -983,6 +987,8 @@ class MainActivity : ComponentActivity() {
                 isModelLoaded = true
                 modelStatus = "${selectedModel.displayName} está listo para conversar."
                 feedback = "${selectedModel.displayName} listo."
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (exception: Exception) {
                 modelStatus = "No pude preparar ${selectedModel.displayName}: ${exception.message ?: "error desconocido"}."
                 feedback = modelStatus

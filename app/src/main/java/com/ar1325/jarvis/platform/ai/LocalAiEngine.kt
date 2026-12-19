@@ -175,7 +175,7 @@ class LocalAiEngine(
         val contextualPrompt = memoryContext
             ?.takeIf(String::isNotBlank)
             ?.let { context ->
-                "${context.take(1_500)}\\n\\nMENSAJE ACTUAL DEL USUARIO:\\n${prompt}"
+                "${context.take(1_500)}\n\nMENSAJE ACTUAL DEL USUARIO:\n${prompt}"
             } ?: prompt
 
         withContext(Dispatchers.IO) {

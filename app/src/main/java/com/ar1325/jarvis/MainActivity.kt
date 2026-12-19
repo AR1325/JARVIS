@@ -529,7 +529,7 @@ class MainActivity : ComponentActivity() {
                 .orEmpty()
                 .asSequence()
                 .filter { exit ->
-                    exit.processName == "$packageName:wakeword" &&
+                    WakeWordProcessIdentity.isWakeWordRelated(packageName, exit.processName) &&
                         exit.timestamp >= wakeWordServiceLaunchTimeMs
                 }
                 .maxByOrNull { it.timestamp }
@@ -540,12 +540,14 @@ class MainActivity : ComponentActivity() {
         exit: ApplicationExitInfo,
         wakeWordServiceStillRunning: Boolean
     ): String {
-        val isMainProcess = exit.processName == packageName
-        val processLabel = if (isMainProcess) {
-            "proceso principal de JARVIS"
-        } else {
-            "proceso aislado de activación"
+        val processLabel = when (
+            WakeWordProcessIdentity.classify(packageName, exit.processName)
+        ) {
+            WakeWordProcessRole.MAIN_APP -> "proceso principal de JARVIS"
+            WakeWordProcessRole.WAKE_WORD_SERVICE -> "proceso aislado de activación"
+            WakeWordProcessRole.OTHER -> "otro proceso de JARVIS"
         }
+        val isMainProcess = exit.processName == packageName
         val reason = when (exit.reason) {
             ApplicationExitInfo.REASON_CRASH_NATIVE ->
                 "Android registró un cierre fatal de código nativo"

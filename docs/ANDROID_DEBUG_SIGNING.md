@@ -52,3 +52,22 @@ model files. Never uninstall the existing app until you have a verified backup.
 
 This is a debug signing arrangement for development and testing, not a release
 signing key for distribution.
+
+
+## Verify the signature of each CI artifact
+
+For every successful build, GitHub Actions now writes an APK verification section
+to the workflow run summary. It includes:
+
+- the APK file's SHA-256 checksum;
+- the signing mode (stable secret or ephemeral runner key);
+- the signing certificate's SHA-256 fingerprint.
+
+After configuring the repository secret, compare the certificate fingerprint
+between successful runs. It must stay identical for Android to accept later
+builds as updates to an installation signed with that certificate.
+
+The CI workflow does not generate or commit a persistent private signing key.
+The repository owner must create the key locally and add its Base64 value as the
+Actions secret described above. A fingerprint alone is public certificate
+metadata; it does not reveal the private key.

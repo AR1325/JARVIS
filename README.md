@@ -108,3 +108,12 @@ La pantalla principal usa un hilo de chat y un cajón lateral para herramientas.
 - Solo se mantiene un motor LiteRT-LM cargado a la vez.
 - LiteRT-LM Android actualizado a 0.21.0. Ambos modelos se inician en CPU para la primera validación del A55.
 - Gemma E2B tiene un requisito recomendado de 8 GB de memoria de dispositivo; el A55 está en el umbral mínimo y requiere pruebas físicas de memoria y temperatura.
+
+
+## JARVIS 0.4.0-alpha22
+
+- Se restaura la detección de salidas tanto del proceso principal como del proceso aislado `:wakeword`, asociadas al intento de activación más reciente.
+- El diagnóstico identifica explícitamente el proceso que terminó para distinguir un cierre de la interfaz de un fallo del detector.
+- Pruebas unitarias para clasificar el proceso principal, el servicio de activación y procesos ajenos.
+- CI verifica la firma del APK y publica en el resumen el SHA-256 del archivo y la huella SHA-256 del certificado.
+- La firma estable sigue siendo opcional mientras no se configure el secreto privado `JARVIS_DEBUG_KEYSTORE_BASE64`. Consulta [la guía de firma de depuración](docs/ANDROID_DEBUG_SIGNING.md).

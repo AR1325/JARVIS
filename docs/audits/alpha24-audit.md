@@ -38,9 +38,9 @@ Usar alpha24 como versión de auditoría y corrección, sin añadir capacidades 
 
 ### 4. Documentación desactualizada
 
-**Problema:** la arquitectura indicaba LiteRT-LM 0.18.0 y describía únicamente las operaciones Wi-Fi del UserService.
+**Problema:** la arquitectura indicaba LiteRT-LM 0.18.0 y describía únicamente las operaciones Wi-Fi del UserService. El README, el documento de modelos, el ADR de runtime y la hoja de ruta seguían presentando Qwen3 como modelo principal o no enumeraban las operaciones Shizuku añadidas.
 
-**Corrección:** se actualizó la versión a 0.21.0 y se documentaron las operaciones Shizuku implementadas actualmente.
+**Corrección:** se alinearon README, arquitectura, documento de modelos y hoja de ruta con LiteRT-LM 0.21.0, Gemma 4 E2B-it como modelo principal, Qwen3 0.6B como alternativa y las operaciones Shizuku realmente implementadas. El ADR conserva la decisión original como antecedente y documenta la enmienda de configuración vigente.
 
 ## Controles de calidad de CI
 

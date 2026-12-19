@@ -656,7 +656,12 @@ class MainActivity : ComponentActivity() {
         } else {
             ""
         }
-        return "Salida del $processLabel: $reason.$exitStatus$memory$trace$detail$serviceState"
+        val diagnosticStage = wakeWordDiagnosticsPrefs
+            .getString("failed_stage", null)
+            ?.takeIf(String::isNotBlank)
+            ?: wakeWordDiagnosticsPrefs.getString("active_stage", null)
+        val stageDetail = diagnosticStage?.let { " Última etapa registrada: $it." }.orEmpty()
+        return "Salida del $processLabel: $reason.$exitStatus$memory$trace$detail$stageDetail$serviceState"
     }
 
     override fun onDestroy() {

@@ -25,23 +25,30 @@ sealed interface AssistantCommand {
 object CommandRouter {
     private val playPhrases = setOf(
         "menea la chapa", "pon musica", "pon la musica", "pon algo de musica",
-        "ponme musica", "ponme algo de musica", "reproduce musica",
-        "reproduce la musica", "reproducir musica", "dale play", "pon play",
+        "ponme musica", "ponme algo de musica", "poner musica", "poner la musica",
+        "reproduce musica", "reproduce la musica", "reproducir musica", "reproduces musica",
+        "me reproduces musica", "puedes reproducir musica", "dale play", "pon play",
         "sigue la musica", "continua la musica"
     )
     private val brightnessUpPhrases = setOf(
         "sube brillo", "sube el brillo", "sube la luminosidad",
         "aumenta brillo", "aumenta el brillo", "aumenta la luminosidad",
         "incrementa el brillo", "mas brillo", "mas luminosidad",
-        "sube un poco el brillo", "aumenta un poco el brillo",
+        "sube un poco el brillo", "subir un poco el brillo", "subir el brillo",
+        "subir brillo", "subes el brillo", "subes un poco el brillo",
+        "subas el brillo", "subas un poco el brillo",
+        "aumenta un poco el brillo", "aumentar el brillo",
         "sube el brillo un poco", "sube brillo un poco",
-        "haz la pantalla mas brillante"
+        "subeme el brillo", "subeme un poco el brillo", "subeme la luminosidad",
+        "haz la pantalla mas brillante", "quiero mas brillo", "necesito mas brillo"
     )
     private val brightnessDownPhrases = setOf(
         "baja brillo", "baja el brillo", "baja la luminosidad",
         "reduce brillo", "reduce el brillo", "reduce la luminosidad",
         "disminuye el brillo", "menos brillo", "menos luminosidad",
-        "baja un poco el brillo", "reduce un poco el brillo",
+        "baja un poco el brillo", "bajar un poco el brillo", "bajar el brillo",
+        "bajar brillo", "bajas el brillo", "bajes el brillo",
+        "reduce un poco el brillo", "reducir el brillo",
         "baja el brillo un poco", "baja la luminosidad un poco",
         "bajame un poco la luminosidad", "bajame un poco el brillo",
         "haz la pantalla menos brillante"
@@ -59,12 +66,12 @@ object CommandRouter {
         "regresa a la anterior", "previous"
     )
     private val volumeUpPhrases = setOf(
-        "sube volumen", "sube el volumen", "subele", "mas volumen",
-        "aumenta volumen", "aumenta el volumen"
+        "sube volumen", "sube el volumen", "subir volumen", "subir el volumen",
+        "subele", "mas volumen", "aumenta volumen", "aumenta el volumen", "aumentar el volumen"
     )
     private val volumeDownPhrases = setOf(
-        "baja volumen", "baja el volumen", "bajale", "menos volumen",
-        "disminuye volumen", "disminuye el volumen"
+        "baja volumen", "baja el volumen", "bajar volumen", "bajar el volumen",
+        "bajale", "menos volumen", "disminuye volumen", "disminuye el volumen", "reducir el volumen"
     )
     private val enableWifiPhrases = setOf(
         "activa wifi", "activa el wifi", "activa wi-fi", "activa el wi-fi",
@@ -114,8 +121,19 @@ object CommandRouter {
         """^(?:(?:pon|ponme|ajusta|ajustame|establece|cambia|sube|aumenta|baja|reduce|disminuye) )?(?:(?:el|la) )?(?:brillo|luminosidad)(?: de (?:la )?(?:pantalla|display))? (?:al|a|en|hasta) (100|[1-9]?\d)(?: ?%| por ciento)?$"""
     )
 
+    private val politePrefixes = listOf(
+        "me puedes por favor ", "puedes por favor ", "me podrias ", "me puedes ",
+        "podrias ", "puedes ", "quiero que ", "quisiera que ", "necesito que ",
+        "me gustaria que ", "por favor "
+    )
+    private val politeSuffixes = listOf(" por favor", " porfa", " si puedes")
+
     fun route(input: String): AssistantCommand {
-        val command = normalize(input).removePrefix("jarvis ").trim()
+        var command = normalize(input).removePrefix("jarvis ").trim()
+        val prefix = politePrefixes.firstOrNull(command::startsWith)
+        if (prefix != null) command = command.removePrefix(prefix).trim()
+        val suffix = politeSuffixes.firstOrNull(command::endsWith)
+        if (suffix != null) command = command.removeSuffix(suffix).trim()
         val brightness = brightnessPattern.matchEntire(command)?.groupValues?.getOrNull(1)?.toIntOrNull()
         return when {
             command in playPhrases || playPhrases.any { phrase ->

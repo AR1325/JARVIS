@@ -193,6 +193,42 @@ class CommandRouterTest {
     }
 
     @Test
+    fun politeConversationalRequestsStillReachTheExplicitCommandRouter() {
+        assertEquals(
+            AssistantCommand.AdjustScreenBrightness(15),
+            CommandRouter.route("¿Me puedes subir un poco el brillo, por favor?")
+        )
+        assertEquals(
+            AssistantCommand.AdjustScreenBrightness(15),
+            CommandRouter.route("Quiero que subas el brillo")
+        )
+        assertEquals(
+            AssistantCommand.AdjustScreenBrightness(-15),
+            CommandRouter.route("¿Puedes bajar el brillo?")
+        )
+        assertEquals(
+            AssistantCommand.PlayMedia,
+            CommandRouter.route("¿Puedes reproducir música?")
+        )
+        assertEquals(
+            AssistantCommand.VolumeUp,
+            CommandRouter.route("Me puedes subir el volumen, por favor")
+        )
+    }
+
+    @Test
+    fun commandRouterDoesNotTurnGeneralQuestionsIntoActions() {
+        assertEquals(
+            AssistantCommand.Unknown("¿Cómo puedo subir el brillo?"),
+            CommandRouter.route("¿Cómo puedo subir el brillo?")
+        )
+        assertEquals(
+            AssistantCommand.Unknown("¿Qué es el brillo automático?"),
+            CommandRouter.route("¿Qué es el brillo automático?")
+        )
+    }
+
+    @Test
     fun blankAppNameIsUnknown() {
         assertEquals(
             AssistantCommand.Unknown("abre "),

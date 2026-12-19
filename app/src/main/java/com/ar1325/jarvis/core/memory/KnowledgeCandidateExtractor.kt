@@ -4,15 +4,15 @@ import org.json.JSONObject
 
 object KnowledgeCandidateExtractor {
     private val patterns = listOf(
-        Regex("""(?iu)\\b(?:estoy|ando)\\s+(?:desarrollando|construyendo|creando|trabajando en)\\s+(.{4,100})""") to KnowledgeKind.PROJECT,
-        Regex("""(?iu)\\bme interesa(?:n)?\\s+(.{3,100})""") to KnowledgeKind.INTEREST,
-        Regex("""(?iu)\\bme gusta(?:n)?\\s+(.{3,100})""") to KnowledgeKind.INTEREST,
-        Regex("""(?iu)\\bmi objetivo es\\s+(.{4,100})""") to KnowledgeKind.GOAL,
-        Regex("""(?iu)\\bquiero\\s+(.{4,100})""") to KnowledgeKind.GOAL,
-        Regex("""(?iu)\\bme gustaria\\s+(.{4,100})""") to KnowledgeKind.GOAL,
-        Regex("""(?iu)\\bprefiero\\s+(.{3,100})""") to KnowledgeKind.PREFERENCE,
-        Regex("""(?iu)\\bestudio\\s+(.{3,100})""") to KnowledgeKind.FACT,
-        Regex("""(?iu)\\bsoy estudiante de\\s+(.{3,100})""") to KnowledgeKind.FACT
+        Regex("""(?iu)\b(?:estoy|ando)\s+(?:desarrollando|construyendo|creando|trabajando en)\s+(.{4,100})""") to KnowledgeKind.PROJECT,
+        Regex("""(?iu)\bme interesa(?:n)?\s+(.{3,100})""") to KnowledgeKind.INTEREST,
+        Regex("""(?iu)\bme gusta(?:n)?\s+(.{3,100})""") to KnowledgeKind.INTEREST,
+        Regex("""(?iu)\bmi objetivo es\s+(.{4,100})""") to KnowledgeKind.GOAL,
+        Regex("""(?iu)\bquiero\s+(.{4,100})""") to KnowledgeKind.GOAL,
+        Regex("""(?iu)\bme gustaria\s+(.{4,100})""") to KnowledgeKind.GOAL,
+        Regex("""(?iu)\bprefiero\s+(.{3,100})""") to KnowledgeKind.PREFERENCE,
+        Regex("""(?iu)\bestudio\s+(.{3,100})""") to KnowledgeKind.FACT,
+        Regex("""(?iu)\bsoy estudiante de\s+(.{3,100})""") to KnowledgeKind.FACT
     )
 
     fun fromExplicitText(text: String): List<KnowledgeCandidate> {

@@ -79,6 +79,41 @@ class KnowledgeGraphMergerTest {
     }
 
     @Test
+    fun modelExtractionRejectsEvidenceThatIsNotLiteralSourceText() {
+        val source = "Estoy desarrollando una aplicación de inteligencia artificial local para Android."
+        val modelOutput = """
+            {"memories":[
+              {
+                "label":"Aplicación local",
+                "type":"PROJECT",
+                "description":"Desarrollo de software.",
+                "evidence":"Estoy desarrollando una aplicación de inteligencia artificial local para Windows.",
+                "confidence":0.99,
+                "tags":["Android"]
+              }
+            ]}
+        """.trimIndent()
+
+        assertTrue(
+            KnowledgeCandidateExtractor.parseModelOutput(modelOutput, source).isEmpty()
+        )
+    }
+
+    @Test
+    fun memorySignalGateIgnoresOrdinaryQuestions() {
+        assertTrue(
+            KnowledgeCandidateExtractor.mayContainExplicitMemorySignal(
+                "Estoy desarrollando un asistente local."
+            )
+        )
+        assertFalse(
+            KnowledgeCandidateExtractor.mayContainExplicitMemorySignal(
+                "¿Cómo funciona un asistente local?"
+            )
+        )
+    }
+
+    @Test
     fun disabledMemoryDoesNotCollectNewKnowledge() {
         val disabled = KnowledgeGraphSnapshot.empty().copy(memoryEnabled = false)
         val candidate = KnowledgeCandidate(

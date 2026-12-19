@@ -340,10 +340,15 @@ private fun KnowledgeNodeCard(node: KnowledgeNode, modifier: Modifier = Modifier
                     Text("ELIMINAR", color = Color(0xFFE69A9A), fontSize = 9.sp)
                 }
             }
-            if (node.description.isNotBlank()) {
+            val latestEvidence = node.evidence.lastOrNull()
+            val hasSeparateDescription = node.description.isNotBlank() &&
+                (latestEvidence == null ||
+                    com.ar1325.jarvis.core.memory.KnowledgeGraphMerger.normalize(node.description) !=
+                    com.ar1325.jarvis.core.memory.KnowledgeGraphMerger.normalize(latestEvidence.excerpt))
+            if (hasSeparateDescription) {
                 Text(node.description, color = MapMuted, fontSize = 11.sp, lineHeight = 16.sp)
             }
-            node.evidence.lastOrNull()?.let { evidence ->
+            latestEvidence?.let { evidence ->
                 Text(
                     "EVIDENCIA · ${evidence.excerpt}",
                     color = Color(0xFFB4C5C0),

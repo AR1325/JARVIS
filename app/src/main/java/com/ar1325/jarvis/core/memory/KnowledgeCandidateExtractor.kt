@@ -103,8 +103,9 @@ object KnowledgeCandidateExtractor {
         val sensitiveTerms = listOf(
             "salud", "enfermedad", "diagnostico", "medico", "medicina",
             "medicamento", "tratamiento", "pastillas", "ansiedad", "depresion", "terapia",
-            "religion", "politica", "sexual", "orientacion", "antecedentes",
-            "raza", "etnia", "nacionalidad", "panameño", "panameña",
+            "religion", "politica", "partido politico", "afiliacion politica",
+            "sindicato", "sexual", "orientacion", "antecedentes",
+            "raza", "etnia", "nacionalidad", "origen nacional", "panameño", "panameña",
             "contraseña", "password", "clave privada", "token secreto", "access token", "api key", "cuenta bancaria"
         )
         val normalizedText = KnowledgeGraphMerger.normalize(text)

@@ -71,8 +71,7 @@ class JarvisWakeWordService : Service() {
     private lateinit var appLaunchSkill: AppLaunchSkill
     private lateinit var speechOutput: OfflineSpeechOutput
 
-    @Volatile private var isSpotting = false
-    @Volatile private var isWaitingForCommand = false
+    private val wakeWordCycle = WakeWordCycleState()
     @Volatile private var isDestroyed = false
     @Volatile private var terminalFailure = false
     @Volatile private var foregroundStarted = false
@@ -81,7 +80,6 @@ class JarvisWakeWordService : Service() {
     private var spottingThread: Thread? = null
     private var recognizer: SpeechRecognizer? = null
     private var recognitionGeneration = 0L
-    private var responseGeneration = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -198,8 +196,7 @@ class JarvisWakeWordService : Service() {
     private fun failAndStop(message: String, cause: Throwable? = null, startId: Int? = null) {
         if (terminalFailure || isDestroyed) return
         terminalFailure = true
-        isSpotting = false
-        isWaitingForCommand = false
+        wakeWordCycle.fail()
         WakeWordRuntimeState.isRunning = false
         WakeWordRuntimeState.status = message
         persistDiagnosticStatus(message, running = false, failed = true)
@@ -219,13 +216,12 @@ class JarvisWakeWordService : Service() {
     }
 
     private fun startKeywordSpotting() {
-        if (isDestroyed || isSpotting || isWaitingForCommand) return
+        if (isDestroyed || !wakeWordCycle.beginSpotting()) return
         if (!modelRepository.isDownloaded()) {
             failAndStop("Falta uno o más archivos del detector de activación. Vuelve a descargar el detector.")
             return
         }
 
-        isSpotting = true
         WakeWordRuntimeState.status = "Cargando el detector local…"
         updateNotification(WakeWordRuntimeState.status)
 
@@ -294,14 +290,14 @@ class JarvisWakeWordService : Service() {
                 val bufferSize = maxOf(minimumBuffer * 2, SAMPLE_RATE / 5 * 2)
                 recorder = createStartedAudioRecord(bufferSize)
                 audioRecord = recorder
-                if (isDestroyed || !isSpotting) return@thread
+                if (isDestroyed || !wakeWordCycle.isSpotting) return@thread
                 WakeWordRuntimeState.isRunning = true
                 WakeWordRuntimeState.status = "Escuchando «Jarvis» sin conexión."
                 mainHandler.post { updateNotification(WakeWordRuntimeState.status) }
 
                 stage = "procesar el audio del micrófono"
                 val buffer = ShortArray(SAMPLE_RATE / 10)
-                while (isSpotting && !isDestroyed) {
+                while (wakeWordCycle.isSpotting && !isDestroyed) {
                     val count = recorder.read(buffer, 0, buffer.size)
                     if (count < 0) {
                         val detail = if (count == AudioRecord.ERROR_DEAD_OBJECT) {
@@ -323,8 +319,7 @@ class JarvisWakeWordService : Service() {
                         val detected = spotter.getResult(stream).keyword
                         if (detected.isNotBlank()) {
                             spotter.reset(stream)
-                            wakeWordDetected = true
-                            isSpotting = false
+                            wakeWordDetected = wakeWordCycle.markWakeWordDetected()
                             break
                         }
                     }
@@ -345,7 +340,6 @@ class JarvisWakeWordService : Service() {
                     )
                 }
             } finally {
-                isSpotting = false
                 runCatching { recorder?.stop() }
                 runCatching { recorder?.release() }
                 audioRecord = null
@@ -409,8 +403,7 @@ class JarvisWakeWordService : Service() {
     }
 
     private fun onWakeWordDetected() {
-        if (isDestroyed || isWaitingForCommand) return
-        isWaitingForCommand = true
+        if (isDestroyed || !wakeWordCycle.isRecognizing) return
         WakeWordRuntimeState.status = "Te escuché. Dime qué necesitas."
         updateNotification(WakeWordRuntimeState.status)
         startCommandRecognition()
@@ -425,7 +418,6 @@ class JarvisWakeWordService : Service() {
             val message = "No hay reconocimiento de voz local disponible."
             WakeWordRuntimeState.status = message
             updateNotification(message)
-            isWaitingForCommand = false
             speakAndResume(message)
             return
         }
@@ -531,7 +523,6 @@ class JarvisWakeWordService : Service() {
         recognizer = null
         runCatching { activeRecognizer?.cancel() }
         runCatching { activeRecognizer?.destroy() }
-        isWaitingForCommand = false
     }
 
     private fun executeRecognizedCommand(rawCommand: String) {
@@ -565,7 +556,7 @@ class JarvisWakeWordService : Service() {
     }
 
     private fun speakAndResume(message: String) {
-        val expectedGeneration = ++responseGeneration
+        val expectedGeneration = wakeWordCycle.beginResponse() ?: return
         val started = speechOutput.speak(message) {
             completeSpeechResponse(expectedGeneration)
         }
@@ -581,8 +572,7 @@ class JarvisWakeWordService : Service() {
     }
 
     private fun completeSpeechResponse(expectedGeneration: Long) {
-        if (isDestroyed || terminalFailure || expectedGeneration != responseGeneration) return
-        responseGeneration += 1L
+        if (isDestroyed || terminalFailure || !wakeWordCycle.completeResponse(expectedGeneration)) return
         resumeWakeWordAfterResponse()
     }
 
@@ -617,7 +607,7 @@ class JarvisWakeWordService : Service() {
 
     override fun onDestroy() {
         isDestroyed = true
-        isSpotting = false
+        wakeWordCycle.stop()
         if (!terminalFailure) {
             WakeWordRuntimeState.isRunning = false
             WakeWordRuntimeState.status = "Escucha de activación detenida."
@@ -629,11 +619,9 @@ class JarvisWakeWordService : Service() {
         runCatching { recorderToStop?.stop() }
 
         recognitionGeneration += 1L
-        responseGeneration += 1L
         runCatching { recognizer?.cancel() }
         runCatching { recognizer?.destroy() }
         recognizer = null
-        isWaitingForCommand = false
 
         val worker = spottingThread
         worker?.interrupt()

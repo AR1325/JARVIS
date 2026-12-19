@@ -7,3 +7,8 @@ local.properties
 /captures/
 .externalNativeBuild/
 .cxx/
+
+# Local signing material must never enter Git.
+*.jks
+*.keystore
+*.p12

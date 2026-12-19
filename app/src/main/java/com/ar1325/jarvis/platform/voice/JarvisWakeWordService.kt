@@ -138,7 +138,7 @@ class JarvisWakeWordService : Service() {
         )
 
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_jarvis)
+            .setSmallIcon(R.drawable.ic_jarvis_notification)
             .setContentTitle(if (failed) "JARVIS · Error de activación" else "JARVIS · Palabra de activación")
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
@@ -156,7 +156,7 @@ class JarvisWakeWordService : Service() {
                 stopIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
-            builder.addAction(R.drawable.ic_jarvis, "Detener", stopPendingIntent)
+            builder.addAction(R.drawable.ic_jarvis_notification, "Detener", stopPendingIntent)
         }
         return builder.build()
     }

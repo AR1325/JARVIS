@@ -38,6 +38,21 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Restore stable JARVIS debug signing key
+        env:
+          JARVIS_DEBUG_KEYSTORE_BASE64: ${{ secrets.JARVIS_DEBUG_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$JARVIS_DEBUG_KEYSTORE_BASE64" ]; then
+            echo "::warning::JARVIS_DEBUG_KEYSTORE_BASE64 is not configured. This build will use the runner's temporary debug key and won't be update-compatible with future builds."
+            exit 0
+          fi
+
+          mkdir -p "$HOME/.android"
+          printf '%s' "$JARVIS_DEBUG_KEYSTORE_BASE64" | base64 --decode > "$HOME/.android/debug.keystore"
+          chmod 600 "$HOME/.android/debug.keystore"
+          keytool -list -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey >/dev/null
+          echo "Stable JARVIS debug signing key restored."
+
       - name: Verify Spanish Jarvis wake-word tokens
         run: |
           python3 -m pip install --disable-pip-version-check sentencepiece==0.2.1

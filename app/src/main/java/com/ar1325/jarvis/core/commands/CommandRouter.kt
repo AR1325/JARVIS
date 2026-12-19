@@ -111,7 +111,7 @@ object CommandRouter {
         "estado de bateria", "como esta la bateria", "porcentaje de bateria"
     )
     private val brightnessPattern = Regex(
-        """^(?:(?:pon|ponme|ajusta|ajustame|establece|cambia|sube|aumenta|baja|reduce|disminuye) )?(?:el )?(?:brillo|luminosidad)(?: de (?:la )?(?:pantalla|display))? (?:al|a|en|hasta) (100|[1-9]?\d)(?: ?%| por ciento)?$"""
+        """^(?:(?:pon|ponme|ajusta|ajustame|establece|cambia|sube|aumenta|baja|reduce|disminuye) )?(?:(?:el|la) )?(?:brillo|luminosidad)(?: de (?:la )?(?:pantalla|display))? (?:al|a|en|hasta) (100|[1-9]?\d)(?: ?%| por ciento)?$"""
     )
 
     fun route(input: String): AssistantCommand {

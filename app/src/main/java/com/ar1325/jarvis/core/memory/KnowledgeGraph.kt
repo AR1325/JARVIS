@@ -200,11 +200,19 @@ object KnowledgeGraphMerger {
 
     fun deleteNode(snapshot: KnowledgeGraphSnapshot, nodeId: String): KnowledgeGraphSnapshot {
         if (nodeId == KnowledgeGraphSnapshot.ROOT_ID) return snapshot
+        val remainingEdges = snapshot.edges.filterNot {
+            it.sourceId == nodeId || it.targetId == nodeId
+        }
+        val connectedIds = remainingEdges
+            .flatMap { listOf(it.sourceId, it.targetId) }
+            .toSet() + KnowledgeGraphSnapshot.ROOT_ID
+
         return snapshot.copy(
-            nodes = snapshot.nodes.filterNot { it.id == nodeId },
-            edges = snapshot.edges.filterNot {
-                it.sourceId == nodeId || it.targetId == nodeId
-            }
+            nodes = snapshot.nodes.filter { node ->
+                node.id != nodeId &&
+                    (node.kind != KnowledgeKind.TOPIC || node.id in connectedIds)
+            },
+            edges = remainingEdges
         )
     }
 

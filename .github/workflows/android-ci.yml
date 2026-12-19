@@ -68,7 +68,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: jarvis-alpha24-lint-diagnostics
+          name: jarvis-alpha25-lint-diagnostics
           path: |
             app/build/reports/lint-results-debug.html
             app/build/reports/lint-results-debug.sarif

@@ -214,6 +214,7 @@ class LocalAiEngine(
 
                             REGLAS OBLIGATORIAS:
                             - Guarda únicamente afirmaciones explícitas en primera persona, proyectos que el usuario afirma estar desarrollando, intereses, objetivos, preferencias o hechos que declara sobre sí mismo.
+                            - No conviertas órdenes puntuales, solicitudes de ayuda, compras momentáneas ni deseos pasajeros en metas personales.
                             - "Quiero saber qué es X" es una pregunta, no un interés confirmado. No guardes preguntas, ejemplos hipotéticos, ficción, bromas, suposiciones ni texto citado de otras personas.
                             - No infieras posesiones, experiencias, relaciones, identidad ni características personales.
                             - No extraigas salud, diagnósticos, raza, etnia, nacionalidad u origen, religión, ideología o afiliación política, asociación sindical, orientación sexual, vida sexual, antecedentes penales, secretos ni credenciales.

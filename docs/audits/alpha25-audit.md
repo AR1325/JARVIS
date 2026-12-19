@@ -29,7 +29,7 @@ Ampliar alpha24 sin modificar `main`. El trabajo parte de `feature/android-found
 ### Interfaz
 
 - Se incorpora una pantalla independiente «Mapa de conocimiento» accesible desde la barra superior.
-- La vista agrupa proyectos, objetivos, intereses, preferencias, datos declarados y temas.
+- La vista agrupa proyectos, objetivos, intereses, preferencias, datos declarados y temas, con conectores visuales desde Abraham hacia las categorías y sus nodos.
 - Cada rama muestra descripción, evidencia, confianza y número de menciones.
 
 ## Riesgos y validaciones pendientes

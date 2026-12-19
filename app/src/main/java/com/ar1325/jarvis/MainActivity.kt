@@ -33,6 +33,9 @@ import androidx.core.content.ContextCompat
 import com.ar1325.jarvis.core.commands.AssistantCommand
 import com.ar1325.jarvis.core.commands.CommandRouter
 import com.ar1325.jarvis.core.chat.JarvisChatMessage
+import com.ar1325.jarvis.core.memory.KnowledgeCandidateExtractor
+import com.ar1325.jarvis.core.memory.KnowledgeGraphRepository
+import com.ar1325.jarvis.core.memory.KnowledgeGraphSnapshot
 import com.ar1325.jarvis.core.ai.LocalConversationFallback
 import com.ar1325.jarvis.core.skills.AppLaunchSkill
 import com.ar1325.jarvis.core.skills.AudioVolumeSkill
@@ -80,6 +83,8 @@ class MainActivity : ComponentActivity() {
     private lateinit var modelRepository: LocalModelRepository
     private lateinit var localAiEngine: LocalAiEngine
     private lateinit var wakeWordRepository: WakeWordModelRepository
+    private lateinit var knowledgeRepository: KnowledgeGraphRepository
+    private var knowledgeSnapshot by mutableStateOf(KnowledgeGraphSnapshot.empty())
 
     private val activityScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var wakeWordMonitorJob: Job? = null
@@ -198,6 +203,29 @@ class MainActivity : ComponentActivity() {
                 wakeWordDiagnosticsPrefs.edit()
                     .putBoolean("attempt_pending", false)
                     .apply()
+            }
+        }
+    }
+
+    private val wakeWordConversationRequestReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action != JarvisWakeWordService.ACTION_CONVERSATION_REQUEST) return
+            val requestId = intent.getStringExtra(JarvisWakeWordService.EXTRA_CONVERSATION_ID)
+                ?.takeIf(String::isNotBlank) ?: return
+            val utterance = intent.getStringExtra(JarvisWakeWordService.EXTRA_CONVERSATION_TEXT)
+                ?.trim()?.takeIf(String::isNotBlank) ?: return
+
+            voiceStatus = "Te entendí: «$utterance»"
+            voiceRecognitionEventId += 1L
+            feedback = "Procesando tu consulta…"
+
+            askLocalModel(utterance, speakResponse = false) { response ->
+                sendBroadcast(
+                    Intent(JarvisWakeWordService.ACTION_CONVERSATION_RESPONSE)
+                        .setPackage(packageName)
+                        .putExtra(JarvisWakeWordService.EXTRA_CONVERSATION_ID, requestId)
+                        .putExtra(JarvisWakeWordService.EXTRA_CONVERSATION_TEXT, response)
+                )
             }
         }
     }
@@ -326,6 +354,12 @@ class MainActivity : ComponentActivity() {
         modelRepository = LocalModelRepository(this, selectedModel)
         localAiEngine = LocalAiEngine(this, modelRepository)
         wakeWordRepository = WakeWordModelRepository(this)
+        knowledgeRepository = KnowledgeGraphRepository(this)
+        activityScope.launch {
+            runCatching { knowledgeRepository.load() }
+                .onSuccess { knowledgeSnapshot = it }
+                .onFailure { feedback = "No pude leer la memoria local: ${it.message ?: "error de almacenamiento"}." }
+        }
         isWakeWordModelDownloaded = wakeWordRepository.isDownloaded()
         if (isWakeWordModelDownloaded) {
             wakeWordModelStatus = "Detector descargado y listo para activar."
@@ -334,6 +368,12 @@ class MainActivity : ComponentActivity() {
             this,
             wakeWordStatusReceiver,
             IntentFilter(JarvisWakeWordService.ACTION_STATUS_CHANGED),
+            ContextCompat.RECEIVER_NOT_EXPORTED
+        )
+        ContextCompat.registerReceiver(
+            this,
+            wakeWordConversationRequestReceiver,
+            IntentFilter(JarvisWakeWordService.ACTION_CONVERSATION_REQUEST),
             ContextCompat.RECEIVER_NOT_EXPORTED
         )
         isModelDownloaded = modelRepository.isDownloaded()
@@ -378,6 +418,10 @@ class MainActivity : ComponentActivity() {
                     wakeWordModelStatus = wakeWordModelStatus,
                     isWakeWordEnabled = isWakeWordEnabled,
                     wakeWordStatus = wakeWordStatus,
+                    knowledgeSnapshot = knowledgeSnapshot,
+                    onSetKnowledgeMemoryEnabled = ::setKnowledgeMemoryEnabled,
+                    onDeleteKnowledgeNode = ::deleteKnowledgeNode,
+                    onClearKnowledgeMap = ::clearKnowledgeMap,
                     onOpenNotificationSettings = {
                         startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                     },
@@ -631,6 +675,7 @@ class MainActivity : ComponentActivity() {
         isShizukuServiceConnected = false
         pendingShizukuCommands.clear()
         runCatching { unregisterReceiver(wakeWordStatusReceiver) }
+        runCatching { unregisterReceiver(wakeWordConversationRequestReceiver) }
         Shizuku.removeBinderReceivedListener(shizukuBinderReceivedListener)
         Shizuku.removeBinderDeadListener(shizukuBinderDeadListener)
         Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
@@ -1196,10 +1241,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun askLocalModel(prompt: String, speakResponse: Boolean) {
+    private fun askLocalModel(
+        prompt: String,
+        speakResponse: Boolean,
+        onCompleted: ((String) -> Unit)? = null
+    ) {
         LocalConversationFallback.answerIfKnown(prompt)?.let { answer ->
             feedback = answer
             if (speakResponse) speechOutput.speak(answer)
+            onCompleted?.invoke(answer)
+            captureKnowledgeFromPrompt(prompt)
             return
         }
 
@@ -1210,6 +1261,8 @@ class MainActivity : ComponentActivity() {
                 "No reconozco esa orden. Prepara un modelo de conversación desde Herramientas."
             }
             if (speakResponse) speechOutput.speak(feedback)
+            onCompleted?.invoke(feedback)
+            captureKnowledgeFromPrompt(prompt)
             return
         }
 
@@ -1221,12 +1274,64 @@ class MainActivity : ComponentActivity() {
                 val answer = localAiEngine.respond(prompt)
                 feedback = answer
                 if (speakResponse) speechOutput.speak(answer)
+                onCompleted?.invoke(answer)
+                captureKnowledgeFromPrompt(prompt)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (exception: Exception) {
                 feedback = "El modelo tuvo un problema: ${exception.message ?: "error desconocido"}."
                 if (speakResponse) speechOutput.speak(feedback)
+                onCompleted?.invoke(feedback)
+                captureKnowledgeFromPrompt(prompt)
             }
+        }
+    }
+
+    private fun captureKnowledgeFromPrompt(prompt: String) {
+        if (!::knowledgeRepository.isInitialized || !knowledgeSnapshot.memoryEnabled) return
+
+        activityScope.launch {
+            val candidates = try {
+                localAiEngine.extractKnowledge(prompt)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                KnowledgeCandidateExtractor.fromExplicitText(prompt)
+            }
+            if (candidates.isEmpty() || !knowledgeSnapshot.memoryEnabled) return@launch
+
+            runCatching { knowledgeRepository.merge(candidates) }
+                .onSuccess { knowledgeSnapshot = it }
+                .onFailure {
+                    feedback = "No pude guardar una rama del mapa: ${it.message ?: "error local"}."
+                }
+        }
+    }
+
+    private fun setKnowledgeMemoryEnabled(enabled: Boolean) {
+        if (!::knowledgeRepository.isInitialized) return
+        activityScope.launch {
+            runCatching { knowledgeRepository.setMemoryEnabled(enabled) }
+                .onSuccess { knowledgeSnapshot = it }
+                .onFailure { feedback = "No pude cambiar la memoria automática." }
+        }
+    }
+
+    private fun deleteKnowledgeNode(nodeId: String) {
+        if (!::knowledgeRepository.isInitialized) return
+        activityScope.launch {
+            runCatching { knowledgeRepository.deleteNode(nodeId) }
+                .onSuccess { knowledgeSnapshot = it }
+                .onFailure { feedback = "No pude eliminar esa rama." }
+        }
+    }
+
+    private fun clearKnowledgeMap() {
+        if (!::knowledgeRepository.isInitialized) return
+        activityScope.launch {
+            runCatching { knowledgeRepository.clear() }
+                .onSuccess { knowledgeSnapshot = it }
+                .onFailure { feedback = "No pude borrar el mapa local." }
         }
     }
 }

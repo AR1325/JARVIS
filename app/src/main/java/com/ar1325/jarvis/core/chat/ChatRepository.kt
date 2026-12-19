@@ -100,9 +100,14 @@ class ChatRepository(context: Context) {
 
     suspend fun save(snapshot: ChatSnapshot): Boolean = ioMutex.withLock {
         withContext(Dispatchers.IO) {
-            runCatching {
+            try {
                 writeSnapshot(snapshot)
-            }.isSuccess
+                true
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
         }
     }
 

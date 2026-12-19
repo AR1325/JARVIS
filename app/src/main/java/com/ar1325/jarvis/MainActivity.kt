@@ -218,7 +218,7 @@ class MainActivity : ComponentActivity() {
 
             voiceStatus = "Te entendí: «$utterance»"
             voiceRecognitionEventId += 1L
-            feedback = "Procesando tu consulta…"
+            feedback = "Pensando…"
 
             askLocalModel(utterance, speakResponse = false) { response ->
                 sendBroadcast(
@@ -1272,7 +1272,7 @@ class MainActivity : ComponentActivity() {
             try {
                 conversationResetJob?.join()
                 feedback = "Pensando…"
-                val answer = localAiEngine.respond(prompt, KnowledgeMemoryContextFormatter.format(knowledgeSnapshot))
+                val answer = localAiEngine.respond(prompt, KnowledgeMemoryContextFormatter.format(knowledgeSnapshot, query = prompt))
                 feedback = answer
                 if (speakResponse) speechOutput.speak(answer)
                 onCompleted?.invoke(answer)
@@ -1292,12 +1292,21 @@ class MainActivity : ComponentActivity() {
         if (!::knowledgeRepository.isInitialized || !knowledgeSnapshot.memoryEnabled) return
 
         activityScope.launch {
-            val candidates = try {
-                localAiEngine.extractKnowledge(prompt)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                KnowledgeCandidateExtractor.fromExplicitText(prompt)
+            val directCandidates = KnowledgeCandidateExtractor.fromExplicitText(prompt)
+            if (directCandidates.isEmpty() &&
+                !KnowledgeCandidateExtractor.mayContainExplicitMemorySignal(prompt)
+            ) return@launch
+
+            val candidates = if (directCandidates.isNotEmpty()) {
+                directCandidates
+            } else {
+                try {
+                    localAiEngine.extractKnowledge(prompt)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    KnowledgeCandidateExtractor.fromExplicitText(prompt)
+                }
             }
             if (candidates.isEmpty() || !knowledgeSnapshot.memoryEnabled) return@launch
 

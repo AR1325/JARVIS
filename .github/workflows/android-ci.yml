@@ -88,9 +88,9 @@ jobs:
           {
             echo "### Debug APK verification"
             echo
-            echo "- APK SHA-256: `$apk_sha256`"
-            echo "- Signing mode: `${JARVIS_SIGNING_MODE:-unknown}`"
-            echo "- Certificate SHA-256: `$certificate_sha256`"
+            echo "- APK SHA-256: \`$apk_sha256\`"
+            echo "- Signing mode: \`${JARVIS_SIGNING_MODE:-unknown}\`"
+            echo "- Certificate SHA-256: \`$certificate_sha256\`"
             if [[ "${JARVIS_SIGNING_MODE:-unknown}" != "stable" ]]; then
               echo
               echo "> Warning: this APK uses an ephemeral debug certificate. It may not install as an update over a build signed with another key."

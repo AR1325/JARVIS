@@ -89,11 +89,19 @@ class JarvisWakeWordService : Service() {
         Log.i(TAG, "Servicio de activación creado; inicialización diferida hasta entrar en primer plano.")
     }
 
-    private fun initializeRuntimeDependencies() {
+    private fun initializeWakeWordDependencies() {
         if (!::modelRepository.isInitialized) {
             modelRepository = WakeWordModelRepository(this)
         }
+        Log.i(TAG, "Repositorio del detector de activación inicializado.")
+    }
 
+    /**
+     * These dependencies are not needed to detect the wake word. Delay their
+     * initialization until a real activation so the microphone service has a
+     * smaller startup surface, especially around TTS and Android media APIs.
+     */
+    private fun initializeCommandDependencies() {
         if (!::appLaunchSkill.isInitialized) {
             val appLaunch = AppLaunchSkill(this)
             appLaunchSkill = appLaunch
@@ -105,7 +113,7 @@ class JarvisWakeWordService : Service() {
             speechOutput = OfflineSpeechOutput(this, onStatus = { })
         }
 
-        Log.i(TAG, "Dependencias del servicio de activación inicializadas.")
+        Log.i(TAG, "Dependencias de respuesta inicializadas tras detectar la palabra de activación.")
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -123,7 +131,7 @@ class JarvisWakeWordService : Service() {
             // avoids spending the foreground-service startup window on initialization.
             promoteToForeground("Preparando detector local…")
             Log.i(TAG, "Servicio promovido a primer plano; inicializando dependencias.")
-            initializeRuntimeDependencies()
+            initializeWakeWordDependencies()
             startKeywordSpotting()
             START_NOT_STICKY
         } catch (linkage: LinkageError) {
@@ -430,6 +438,23 @@ class JarvisWakeWordService : Service() {
 
     private fun onWakeWordDetected() {
         if (isDestroyed || !wakeWordCycle.isRecognizing) return
+
+        try {
+            initializeCommandDependencies()
+        } catch (linkage: LinkageError) {
+            failAndStop(
+                "No se pudo cargar un componente de respuesta (${linkage.javaClass.simpleName}).",
+                linkage
+            )
+            return
+        } catch (exception: Exception) {
+            failAndStop(
+                "No pude preparar los componentes de respuesta: ${exception.message ?: exception.javaClass.simpleName}.",
+                exception
+            )
+            return
+        }
+
         WakeWordRuntimeState.status = "Te escuché. Dime qué necesitas."
         updateNotification(WakeWordRuntimeState.status)
         startCommandRecognition()

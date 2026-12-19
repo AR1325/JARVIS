@@ -195,10 +195,14 @@ class KnowledgeGraphRepository(context: Context) {
             }
         }
 
-        val validIds = nodes.mapTo(mutableSetOf()) { it.id }
+        val nodesWithRoot = if (nodes.any { it.id == KnowledgeGraphSnapshot.ROOT_ID }) {
+            nodes
+        } else {
+            KnowledgeGraphSnapshot.empty().nodes + nodes
+        }
+        val validIds = nodesWithRoot.mapTo(mutableSetOf()) { it.id }
         KnowledgeGraphSnapshot(
-            nodes = if (nodes.any { it.id == KnowledgeGraphSnapshot.ROOT_ID }) nodes
-                else KnowledgeGraphSnapshot.empty().nodes + nodes,
+            nodes = nodesWithRoot,
             edges = edges.filter { it.sourceId in validIds && it.targetId in validIds },
             memoryEnabled = root.optBoolean("memoryEnabled", true)
         )

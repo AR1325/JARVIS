@@ -20,8 +20,19 @@ object KnowledgeCandidateExtractor {
         if (cleaned.isBlank() || cleaned.length > 700) return emptyList()
         val normalized = cleaned.lowercase()
         if (normalized.endsWith("?") || normalized.startsWith("¿") ||
-            normalized.startsWith("imagina ") || normalized.startsWith("supongamos ")
+            normalized.startsWith("imagina ") || normalized.startsWith("supongamos ") ||
+            Regex("""(?iu)\\bquiero\\s+(saber|conocer|entender|preguntar)\\b""").containsMatchIn(cleaned)
         ) return emptyList()
+
+        val sensitiveTerms = listOf(
+            "salud", "enfermedad", "diagnostico", "medico", "medicina",
+            "religion", "politica", "sexual", "orientacion", "antecedentes",
+            "contraseña", "password", "clave privada", "token", "cuenta bancaria"
+        )
+        val normalizedText = KnowledgeGraphMerger.normalize(cleaned)
+        if (sensitiveTerms.any { KnowledgeGraphMerger.normalize(it) in normalizedText }) {
+            return emptyList()
+        }
 
         return patterns.mapNotNull { (pattern, kind) ->
             val match = pattern.find(cleaned) ?: return@mapNotNull null

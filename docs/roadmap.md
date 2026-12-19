@@ -12,8 +12,9 @@
 - [x] Registro de VoiceInteractionService (gesto del asistente).
 - [x] Pulsar-para-hablar con reconocimiento local del sistema.
 - [x] Voz de respuesta solo con TTS español offline instalado.
-- [x] Descarga local y runtime CPU de Qwen3 0.6B INT4 (integración inicial).
+- [x] Descarga local y runtime CPU de Gemma 4 E2B-it como principal, con Qwen3 0.6B INT4 como alternativa.
 - [x] UserService Binder/AIDL de diagnóstico para Shizuku.
+- [x] Operaciones Shizuku de brillo, brillo automático, ahorro de batería y rotación implementadas en la capa de servicio.
 - [x] Prototipo de servicio KWS local iniciado por el usuario, con notificación visible.
 - [x] Recurso BPE «jarvis» versionado y validado contra el tokenizador fijado en CI.
 - [x] CI y APK alpha03 con servicio KWS y controles de activación.
@@ -46,8 +47,8 @@
 
 - [x] Shizuku binder lifecycle y recuperación de estado.
 - [x] UserService remoto de diagnóstico con métodos AIDL tipados.
-- [x] Primera operación ADB allowlisted: activar/desactivar Wi-Fi con AIDL tipado y argumentos fijos.
-- [ ] Validar la operación Wi-Fi en el Galaxy A55 / One UI.
+- [x] Operaciones ADB allowlisted por AIDL y argumentos fijos: Wi-Fi, brillo manual/relativo, brillo automático, ahorro de batería y rotación automática.
+- [ ] Validar las operaciones Shizuku en el Galaxy A55 / One UI.
 - [ ] Rutinas y acciones encadenadas.
 - [ ] AccessibilityService solo para flujos sin APIs públicas.
 

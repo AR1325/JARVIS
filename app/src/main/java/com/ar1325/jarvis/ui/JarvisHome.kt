@@ -28,6 +28,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.ModalDrawerSheet
@@ -62,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ar1325.jarvis.platform.ai.LocalModelVariant
 import com.ar1325.jarvis.platform.shizuku.ShizukuState
+import com.ar1325.jarvis.platform.voice.SpeechVoiceOption
 import kotlinx.coroutines.launch
 
 private val Background = Color(0xFF070D14)
@@ -88,6 +91,8 @@ fun JarvisHome(
     feedback: String,
     voiceStatus: String,
     speechStatus: String,
+    speechVoiceOptions: List<SpeechVoiceOption>,
+    selectedSpeechVoiceId: String,
     speechRecognitionStatus: String,
     isSpeechRecognitionReady: Boolean,
     isPreparingSpeechRecognition: Boolean,
@@ -104,11 +109,16 @@ fun JarvisHome(
     onStartVoiceInput: () -> Unit,
     onCancelVoiceInput: () -> Unit,
     onPrepareSpeechRecognition: () -> Unit,
+    onSelectSpeechVoice: (String) -> Unit,
+    onPreviewSpeechVoice: () -> Unit,
+    onInstallSpeechVoiceData: () -> Unit,
     onPrepareLocalModel: () -> Unit,
     onSelectModel: (LocalModelVariant) -> Unit,
     onPrepareWakeWordModel: () -> Unit,
     onToggleWakeWord: () -> Unit,
     onResetConversation: () -> Unit,
+    onCopyResponse: (String) -> Unit,
+    onSpeakResponse: (String) -> Unit,
     onRunCommand: (String) -> Unit
 ) {
     val drawerState = rememberDrawerState(DrawerValue.Closed)
@@ -178,6 +188,8 @@ fun JarvisHome(
                     modelStatus = modelStatus,
                     voiceStatus = voiceStatus,
                     speechStatus = speechStatus,
+                    speechVoiceOptions = speechVoiceOptions,
+                    selectedSpeechVoiceId = selectedSpeechVoiceId,
                     speechRecognitionStatus = speechRecognitionStatus,
                     isSpeechRecognitionReady = isSpeechRecognitionReady,
                     isPreparingSpeechRecognition = isPreparingSpeechRecognition,
@@ -202,6 +214,9 @@ fun JarvisHome(
                     onStartVoiceInput = onStartVoiceInput,
                     onCancelVoiceInput = onCancelVoiceInput,
                     onPrepareSpeechRecognition = onPrepareSpeechRecognition,
+                    onSelectSpeechVoice = onSelectSpeechVoice,
+                    onPreviewSpeechVoice = onPreviewSpeechVoice,
+                    onInstallSpeechVoiceData = onInstallSpeechVoiceData,
                     onPrepareLocalModel = onPrepareLocalModel,
                     onSelectModel = onSelectModel,
                     onPrepareWakeWordModel = onPrepareWakeWordModel,
@@ -264,7 +279,9 @@ fun JarvisHome(
                             )
                         }
                     } else {
-                        itemsIndexed(messages) { _, message -> MessageBubble(message) }
+                        itemsIndexed(messages) { _, message ->
+                            MessageBubble(message, onCopyResponse, onSpeakResponse)
+                        }
                     }
                     if (awaitingReply) item { TypingIndicator() }
                 }
@@ -364,7 +381,11 @@ private fun PromptTile(title: String, detail: String, glyph: String, onClick: ()
 }
 
 @Composable
-private fun MessageBubble(message: ChatMessage) {
+private fun MessageBubble(
+    message: ChatMessage,
+    onCopyResponse: (String) -> Unit,
+    onSpeakResponse: (String) -> Unit
+) {
     Row(
         Modifier.fillMaxWidth(),
         horizontalArrangement = if (message.fromUser) Arrangement.End else Arrangement.Start
@@ -390,6 +411,20 @@ private fun MessageBubble(message: ChatMessage) {
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("JARVIS", color = Accent, fontSize = 10.sp, letterSpacing = 1.2.sp, fontWeight = FontWeight.Bold)
                     Text(message.text, color = Color(0xFFE8F0EA), fontSize = 14.sp, lineHeight = 22.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        TextButton(
+                            onClick = { onSpeakResponse(message.text) },
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 7.dp, vertical = 2.dp)
+                        ) {
+                            Text("▶ Escuchar", color = Muted, fontSize = 10.sp)
+                        }
+                        TextButton(
+                            onClick = { onCopyResponse(message.text) },
+                            contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 7.dp, vertical = 2.dp)
+                        ) {
+                            Text("⧉ Copiar", color = Muted, fontSize = 10.sp)
+                        }
+                    }
                 }
             }
         }
@@ -503,6 +538,8 @@ private fun ToolDrawer(
     modelStatus: String,
     voiceStatus: String,
     speechStatus: String,
+    speechVoiceOptions: List<SpeechVoiceOption>,
+    selectedSpeechVoiceId: String,
     speechRecognitionStatus: String,
     isSpeechRecognitionReady: Boolean,
     isPreparingSpeechRecognition: Boolean,
@@ -521,6 +558,9 @@ private fun ToolDrawer(
     onStartVoiceInput: () -> Unit,
     onCancelVoiceInput: () -> Unit,
     onPrepareSpeechRecognition: () -> Unit,
+    onSelectSpeechVoice: (String) -> Unit,
+    onPreviewSpeechVoice: () -> Unit,
+    onInstallSpeechVoiceData: () -> Unit,
     onPrepareLocalModel: () -> Unit,
     onSelectModel: (LocalModelVariant) -> Unit,
     onPrepareWakeWordModel: () -> Unit,
@@ -613,6 +653,14 @@ private fun ToolDrawer(
                 }
             }
         )
+        SpeechVoicePanel(
+            voices = speechVoiceOptions,
+            selectedVoiceId = selectedSpeechVoiceId,
+            status = speechStatus,
+            onSelectVoice = onSelectSpeechVoice,
+            onPreviewVoice = onPreviewSpeechVoice,
+            onInstallVoiceData = onInstallSpeechVoiceData
+        )
         ToolPanel(
             "Palabra de activación", "$wakeWordModelStatus $wakeWordStatus",
             when {
@@ -680,6 +728,98 @@ private fun ToolDrawer(
             color = Muted.copy(alpha = 0.75f), fontSize = 11.sp, lineHeight = 16.sp,
             modifier = Modifier.padding(top = 4.dp, bottom = 12.dp)
         )
+    }
+}
+
+@Composable
+private fun SpeechVoicePanel(
+    voices: List<SpeechVoiceOption>,
+    selectedVoiceId: String,
+    status: String,
+    onSelectVoice: (String) -> Unit,
+    onPreviewVoice: () -> Unit,
+    onInstallVoiceData: () -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val selectedVoice = voices.firstOrNull { it.id == selectedVoiceId }
+
+    Surface(
+        Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = Glass.copy(alpha = 0.72f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.075f))
+    ) {
+        Column(
+            Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text("VOZ DE RESPUESTA", color = Muted, fontSize = 10.sp, letterSpacing = 1.0.sp)
+            Text(
+                selectedVoice?.label ?: "No hay una voz española offline seleccionada",
+                color = Color.White,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                if (voices.isEmpty()) {
+                    "Instala más voces españolas desde el motor de voz de Android."
+                } else {
+                    "$status · ${voices.size} voces disponibles"
+                },
+                color = Muted,
+                fontSize = 10.sp,
+                lineHeight = 15.sp
+            )
+            Box {
+                Button(
+                    onClick = { expanded = true },
+                    enabled = voices.isNotEmpty(),
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF17465F),
+                        contentColor = Accent,
+                        disabledContainerColor = Color(0xFF142330),
+                        disabledContentColor = Muted
+                    ),
+                    shape = RoundedCornerShape(13.dp)
+                ) {
+                    Text(
+                        if (selectedVoice == null) "SELECCIONAR VOZ" else "CAMBIAR VOZ  ▾",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+                DropdownMenu(
+                    expanded = expanded,
+                    onDismissRequest = { expanded = false }
+                ) {
+                    voices.forEach { voice ->
+                        DropdownMenuItem(
+                            text = { Text(voice.label) },
+                            onClick = {
+                                expanded = false
+                                onSelectVoice(voice.id)
+                            }
+                        )
+                    }
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                TextButton(
+                    onClick = onPreviewVoice,
+                    enabled = selectedVoice != null
+                ) {
+                    Text("▶ Probar voz", color = Accent, fontSize = 11.sp)
+                }
+                TextButton(onClick = onInstallVoiceData) {
+                    Text("Administrar voces", color = Muted, fontSize = 11.sp)
+                }
+            }
+        }
     }
 }
 

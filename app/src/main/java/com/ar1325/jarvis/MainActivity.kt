@@ -7,6 +7,8 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.app.role.RoleManager
 import android.content.BroadcastReceiver
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -18,6 +20,8 @@ import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
 import android.provider.Settings
+import android.speech.tts.TextToSpeech
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -43,6 +47,7 @@ import com.ar1325.jarvis.platform.shizuku.JarvisUserService
 import com.ar1325.jarvis.platform.shizuku.ShizukuGateway
 import com.ar1325.jarvis.platform.shizuku.ShizukuState
 import com.ar1325.jarvis.platform.voice.OfflineSpeechOutput
+import com.ar1325.jarvis.platform.voice.SpeechVoiceOption
 import com.ar1325.jarvis.platform.voice.OnDeviceSpeechInput
 import com.ar1325.jarvis.platform.voice.JarvisWakeWordService
 import com.ar1325.jarvis.platform.voice.WakeWordModelRepository
@@ -111,6 +116,8 @@ class MainActivity : ComponentActivity() {
     private var feedback by mutableStateOf("JARVIS está listo. Prueba «menea la chapa».")
     private var voiceStatus by mutableStateOf("El reconocimiento por voz depende del servicio disponible en el teléfono.")
     private var speechStatus by mutableStateOf("Comprobando voz de respuesta…")
+    private var speechVoiceOptions by mutableStateOf<List<SpeechVoiceOption>>(emptyList())
+    private var selectedSpeechVoiceId by mutableStateOf("")
     private var speechRecognitionStatus by mutableStateOf("Comprobando paquetes españoles offline…")
     private var isSpeechRecognitionReady by mutableStateOf(false)
     private var isPreparingSpeechRecognition by mutableStateOf(false)
@@ -276,9 +283,20 @@ class MainActivity : ComponentActivity() {
         volumeSkill = AudioVolumeSkill(this)
         speechInput = OnDeviceSpeechInput(this)
         refreshSpeechRecognitionSupport()
-        speechOutput = OfflineSpeechOutput(this) { status ->
-            runOnUiThread { speechStatus = status }
-        }
+        speechOutput = OfflineSpeechOutput(
+            context = this,
+            onStatus = { status ->
+                runOnUiThread { speechStatus = status }
+            },
+            onVoicesChanged = { voices, selectedId ->
+                runOnUiThread {
+                    if (!isDestroyed) {
+                        speechVoiceOptions = voices
+                        selectedSpeechVoiceId = selectedId.orEmpty()
+                    }
+                }
+            }
+        )
 
         selectedModel = LocalModelVariant.fromId(modelSettingsPrefs.getString("selected_model", null))
             ?: LocalModelVariant.GEMMA_4_E2B
@@ -324,6 +342,8 @@ class MainActivity : ComponentActivity() {
                     feedback = feedback,
                     voiceStatus = voiceStatus,
                     speechStatus = speechStatus,
+                    speechVoiceOptions = speechVoiceOptions,
+                    selectedSpeechVoiceId = selectedSpeechVoiceId,
                     speechRecognitionStatus = speechRecognitionStatus,
                     isSpeechRecognitionReady = isSpeechRecognitionReady,
                     isPreparingSpeechRecognition = isPreparingSpeechRecognition,
@@ -342,12 +362,17 @@ class MainActivity : ComponentActivity() {
                     onStartVoiceInput = ::requestVoiceInput,
                     onCancelVoiceInput = ::cancelVoiceInput,
                     onPrepareSpeechRecognition = ::prepareSpanishSpeechRecognition,
+                    onSelectSpeechVoice = ::selectSpeechVoice,
+                    onPreviewSpeechVoice = ::previewSpeechVoice,
+                    onInstallSpeechVoiceData = ::openSpeechVoiceInstaller,
                     onPrepareLocalModel = ::prepareLocalModel,
                     onSelectModel = ::selectLocalModel,
                     onPrepareWakeWordModel = ::prepareWakeWordModel,
                     onToggleWakeWord = ::toggleWakeWord,
                     onResetConversation = ::startNewConversation,
-                    onRunCommand = ::runCommand
+                    onCopyResponse = ::copyResponse,
+                    onSpeakResponse = ::speakResponse,
+                    onRunCommand = { command -> runCommand(command, speakResponse = false) }
                 )
             }
         }
@@ -367,6 +392,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         if (::mediaSessionGateway.isInitialized) refreshPermissionState()
+        if (::speechOutput.isInitialized) speechOutput.refreshVoices()
         if (::speechInput.isInitialized && !isPreparingSpeechRecognition &&
             !isListening && !isWakeWordEnabled
         ) refreshSpeechRecognitionSupport()
@@ -708,7 +734,7 @@ class MainActivity : ComponentActivity() {
                 runOnUiThread {
                     if (!isDestroyed && requestId == voiceRequestId) {
                         voiceStatus = "Te entendí: «$recognized»"
-                        runCommand(recognized)
+                        runCommand(recognized, speakResponse = true)
                     }
                 }
             },
@@ -922,43 +948,47 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun runCommand(rawCommand: String) {
+    private fun runCommand(rawCommand: String, speakResponse: Boolean) {
         feedback = "Procesando orden…"
         when (val command = CommandRouter.route(rawCommand)) {
-            AssistantCommand.PlayMedia -> showSkillResult(mediaPlaybackSkill.execute(MediaAction.PLAY))
-            AssistantCommand.PauseMedia -> showSkillResult(mediaPlaybackSkill.execute(MediaAction.PAUSE))
-            AssistantCommand.NextTrack -> showSkillResult(mediaPlaybackSkill.execute(MediaAction.NEXT))
-            AssistantCommand.PreviousTrack -> showSkillResult(mediaPlaybackSkill.execute(MediaAction.PREVIOUS))
-            AssistantCommand.VolumeUp -> showSkillResult(volumeSkill.raise())
-            AssistantCommand.VolumeDown -> showSkillResult(volumeSkill.lower())
-            AssistantCommand.EnableWifi -> executeWifiCommand(enabled = true)
-            AssistantCommand.DisableWifi -> executeWifiCommand(enabled = false)
-            is AssistantCommand.SetScreenBrightness -> executeShizukuCommand("Ajustando el brillo") {
+            AssistantCommand.PlayMedia -> showSkillResult(mediaPlaybackSkill.execute(MediaAction.PLAY), speakResponse)
+            AssistantCommand.PauseMedia -> showSkillResult(mediaPlaybackSkill.execute(MediaAction.PAUSE), speakResponse)
+            AssistantCommand.NextTrack -> showSkillResult(mediaPlaybackSkill.execute(MediaAction.NEXT), speakResponse)
+            AssistantCommand.PreviousTrack -> showSkillResult(mediaPlaybackSkill.execute(MediaAction.PREVIOUS), speakResponse)
+            AssistantCommand.VolumeUp -> showSkillResult(volumeSkill.raise(), speakResponse)
+            AssistantCommand.VolumeDown -> showSkillResult(volumeSkill.lower(), speakResponse)
+            AssistantCommand.EnableWifi -> executeWifiCommand(true, speakResponse)
+            AssistantCommand.DisableWifi -> executeWifiCommand(false, speakResponse)
+            is AssistantCommand.SetScreenBrightness -> executeShizukuCommand("Ajustando el brillo", speakResponse) {
                 it.setScreenBrightness(command.percent)
             }
-            is AssistantCommand.SetBatterySaverEnabled -> executeShizukuCommand("Cambiando el ahorro de batería") {
+            is AssistantCommand.SetBatterySaverEnabled -> executeShizukuCommand("Cambiando el ahorro de batería", speakResponse) {
                 it.setBatterySaverEnabled(command.enabled)
             }
-            is AssistantCommand.SetAutoRotateEnabled -> executeShizukuCommand("Cambiando la rotación automática") {
+            is AssistantCommand.SetAutoRotateEnabled -> executeShizukuCommand("Cambiando la rotación automática", speakResponse) {
                 it.setAutoRotateEnabled(command.enabled)
             }
-            is AssistantCommand.SetAutoBrightnessEnabled -> executeShizukuCommand("Cambiando el brillo automático") {
+            is AssistantCommand.SetAutoBrightnessEnabled -> executeShizukuCommand("Cambiando el brillo automático", speakResponse) {
                 it.setAutoBrightnessEnabled(command.enabled)
             }
-            AssistantCommand.GetBatteryStatus -> showSkillResult(BatteryStatusSkill(this).read())
-            is AssistantCommand.OpenApp -> showSkillResult(appLaunchSkill.execute(command.appName))
-            is AssistantCommand.Unknown -> askLocalModel(rawCommand)
+            AssistantCommand.GetBatteryStatus -> showSkillResult(BatteryStatusSkill(this).read(), speakResponse)
+            is AssistantCommand.OpenApp -> showSkillResult(appLaunchSkill.execute(command.appName), speakResponse)
+            is AssistantCommand.Unknown -> askLocalModel(rawCommand, speakResponse)
         }
     }
 
-    private fun executeWifiCommand(enabled: Boolean) {
-        executeShizukuCommand(if (enabled) "Activando Wi-Fi" else "Desactivando Wi-Fi") {
+    private fun executeWifiCommand(enabled: Boolean, speakResponse: Boolean) {
+        executeShizukuCommand(
+            if (enabled) "Activando Wi-Fi" else "Desactivando Wi-Fi",
+            speakResponse
+        ) {
             it.setWifiEnabled(enabled)
         }
     }
 
     private fun executeShizukuCommand(
         actionLabel: String,
+        speakResponse: Boolean,
         operation: (IJarvisUserService) -> String
     ) {
         val remote = remoteShizukuService
@@ -967,6 +997,7 @@ class MainActivity : ComponentActivity() {
             remote == null
         ) {
             feedback = "Para $actionLabel necesito Shizuku iniciado, autorizado y conectado."
+            if (speakResponse) speechOutput.speak(feedback)
             return
         }
 
@@ -980,14 +1011,48 @@ class MainActivity : ComponentActivity() {
             }
             if (!isDestroyed) {
                 feedback = result
-                speechOutput.speak(result)
+                if (speakResponse) speechOutput.speak(result)
             }
         }
     }
 
-    private fun showSkillResult(result: SkillResult) {
+    private fun showSkillResult(result: SkillResult, speakResponse: Boolean) {
         feedback = result.message
-        if (result.success) speechOutput.speak(result.message)
+        if (speakResponse) speechOutput.speak(result.message)
+    }
+
+    private fun copyResponse(text: String) {
+        val clipboard = getSystemService(ClipboardManager::class.java)
+        if (clipboard == null) {
+            Toast.makeText(this, "No pude copiar la respuesta.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        clipboard.setPrimaryClip(ClipData.newPlainText("Respuesta de JARVIS", text))
+        Toast.makeText(this, "Respuesta copiada", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun speakResponse(text: String) {
+        if (!::speechOutput.isInitialized || !speechOutput.speak(text)) {
+            Toast.makeText(this, "No hay una voz española disponible.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun selectSpeechVoice(voiceId: String) {
+        if (!speechOutput.selectVoice(voiceId)) {
+            feedback = "No pude cambiar la voz de JARVIS."
+        }
+    }
+
+    private fun previewSpeechVoice() {
+        speakResponse("Hola. Soy JARVIS. ¿En qué puedo ayudarte?")
+    }
+
+    private fun openSpeechVoiceInstaller() {
+        try {
+            startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA))
+        } catch (exception: RuntimeException) {
+            feedback = "No pude abrir el administrador de voces del teléfono: ${exception.message ?: "opción no disponible"}."
+        }
     }
 
     private fun startNewConversation() {
@@ -1009,10 +1074,10 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun askLocalModel(prompt: String) {
+    private fun askLocalModel(prompt: String, speakResponse: Boolean) {
         LocalConversationFallback.answerIfKnown(prompt)?.let { answer ->
             feedback = answer
-            speechOutput.speak(answer)
+            if (speakResponse) speechOutput.speak(answer)
             return
         }
 
@@ -1022,6 +1087,7 @@ class MainActivity : ComponentActivity() {
             } else {
                 "No reconozco esa orden. Prepara un modelo de conversación desde Herramientas."
             }
+            if (speakResponse) speechOutput.speak(feedback)
             return
         }
 
@@ -1032,11 +1098,12 @@ class MainActivity : ComponentActivity() {
                 feedback = "Pensando…"
                 val answer = localAiEngine.respond(prompt)
                 feedback = answer
-                speechOutput.speak(answer)
+                if (speakResponse) speechOutput.speak(answer)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (exception: Exception) {
                 feedback = "El modelo tuvo un problema: ${exception.message ?: "error desconocido"}."
+                if (speakResponse) speechOutput.speak(feedback)
             }
         }
     }

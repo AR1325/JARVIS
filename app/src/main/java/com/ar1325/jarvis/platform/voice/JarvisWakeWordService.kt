@@ -90,7 +90,7 @@ class JarvisWakeWordService : Service() {
         appLaunchSkill = appLaunch
         mediaPlaybackSkill = MediaPlaybackSkill(MediaSessionGateway(this), appLaunch)
         volumeSkill = AudioVolumeSkill(this)
-        speechOutput = OfflineSpeechOutput(this) { }
+        speechOutput = OfflineSpeechOutput(this, onStatus = { })
         createNotificationChannel()
     }
 

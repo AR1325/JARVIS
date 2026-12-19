@@ -45,7 +45,7 @@ El teléfono objetivo es Android 17. Esta alpha utiliza APIs compatibles con el 
 
 ## Modelos locales
 
-**Conversación:** Qwen3 0.6B INT4, aproximadamente 328 MiB, descargado bajo demanda desde una revisión fijada de Hugging Face y ejecutado por LiteRT-LM en CPU. No se empaqueta en el APK.
+**Conversación:** Gemma 4 E2B-it como modelo principal y Qwen3 0.6B INT4 como alternativa ligera. Ambos se descargan bajo demanda, se ejecutan localmente mediante LiteRT-LM en CPU y no se empaquetan en el APK.
 
 **Wake word:** Spanish Zipformer KWS de aproximadamente 3.3M parámetros, FP32, ejecutado mediante Sherpa-ONNX a 16 kHz mono. El vocabulario BPE de «jarvis» se guarda como recurso versionado de la app y CI lo compara con un bpe.model fijado y validado por SHA-256. Los pesos se descargan a almacenamiento privado de la app.
 

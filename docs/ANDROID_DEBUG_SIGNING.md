@@ -20,7 +20,8 @@ keytool -genkeypair -v \
   -keyalg RSA \
   -keysize 2048 \
   -validity 10000 \
-  -dname "CN=JARVIS Debug,O=AR1325,C=PA"
+  -dname "CN=JARVIS Debug,O=AR1325,C=PA" \
+  -noprompt
 ```
 
 Encode the keystore as one Base64 line:

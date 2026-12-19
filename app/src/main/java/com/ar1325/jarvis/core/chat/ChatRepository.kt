@@ -9,6 +9,7 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -66,12 +67,18 @@ class ChatRepository(context: Context) {
 
     suspend fun load(): ChatSnapshot = ioMutex.withLock {
         withContext(Dispatchers.IO) {
-            if (historyFile.baseFile.exists()) {
-                val stored = runCatching {
-                    historyFile.openRead().bufferedReader(Charsets.UTF_8).use { it.readText() }
-                }.getOrNull()
-                val decoded = stored?.let(::decodeSnapshot)
-                if (decoded != null) return@withContext decoded
+            val baseFile = historyFile.baseFile
+            val backupFile = File(baseFile.absolutePath + ".bak")
+            if (baseFile.exists() || backupFile.exists()) {
+                // openRead() also restores AtomicFile's .bak after an interrupted write.
+                val stored = historyFile.openRead().bufferedReader(Charsets.UTF_8).use {
+                    it.readText()
+                }
+                return@withContext decodeSnapshot(stored)
+                    ?: throw IOException(
+                        "El historial local existe, pero su contenido no es válido. " +
+                            "No lo reemplazaré automáticamente."
+                    )
             }
 
             // One-time migration from alpha13's SharedPreferences-backed history.

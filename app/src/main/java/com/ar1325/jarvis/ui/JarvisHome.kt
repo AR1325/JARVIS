@@ -103,6 +103,7 @@ fun JarvisHome(
     modelStatus: String,
     feedback: String,
     voiceStatus: String,
+    voiceRecognitionEventId: Long,
     speechStatus: String,
     speechVoiceOptions: List<SpeechVoiceOption>,
     selectedSpeechVoiceId: String,
@@ -146,7 +147,6 @@ fun JarvisHome(
     var historySaveFailed by remember { mutableStateOf(false) }
     var command by remember { mutableStateOf("") }
     var awaitingReply by remember { mutableStateOf(false) }
-    var lastRecognizedVoiceStatus by remember { mutableStateOf("") }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var deleteChatId by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -173,6 +173,7 @@ fun JarvisHome(
                 messages = updatedMessages
             )
         )
+        if (chatId == currentChatId) onChatHistoryChanged(updatedMessages)
     }
 
     fun updateActiveChat(updatedMessages: List<JarvisChatMessage>, newTitle: String? = null) {
@@ -257,10 +258,9 @@ fun JarvisHome(
         }
     }
 
-    LaunchedEffect(voiceStatus) {
+    LaunchedEffect(voiceRecognitionEventId) {
         val prefix = "Te entendí: «"
-        if (voiceStatus != lastRecognizedVoiceStatus && voiceStatus.startsWith(prefix)) {
-            lastRecognizedVoiceStatus = voiceStatus
+        if (voiceStatus.startsWith(prefix)) {
             val text = voiceStatus.removePrefix(prefix).substringBeforeLast("»").trim()
             if (text.isNotEmpty()) {
                 updateActiveChat(

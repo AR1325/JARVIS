@@ -86,7 +86,7 @@ class LocalAiEngine(
         val initialMessages = messages
             .takeLast(MAX_RESTORED_MESSAGES)
             .mapNotNull { message ->
-                val text = message.text.trim().takeLast(MAX_RESTORED_MESSAGE_CHARACTERS)
+                val text = message.text.trim().take(MAX_RESTORED_MESSAGE_CHARACTERS)
                 if (text.isBlank()) null
                 else if (message.fromUser) Message.user(text)
                 else Message.model(text)

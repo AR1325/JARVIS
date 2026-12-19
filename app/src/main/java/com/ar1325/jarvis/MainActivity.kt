@@ -104,7 +104,7 @@ class MainActivity : ComponentActivity() {
             .daemon(false)
             .processNameSuffix("jarvis")
             .debuggable(false)
-            .version(4)
+            .version(5)
     }
 
     private var hasNotificationAccess by mutableStateOf(false)
@@ -114,6 +114,7 @@ class MainActivity : ComponentActivity() {
     private var shizukuDiagnostics by mutableStateOf("El servicio privilegiado aún no está enlazado.")
     private var isListening by mutableStateOf(false)
     private var voiceRequestId = 0L
+    private var voiceRecognitionEventId by mutableStateOf(0L)
     private var selectedModel by mutableStateOf(LocalModelVariant.GEMMA_4_E2B)
     private val modelSettingsPrefs by lazy { getSharedPreferences("local_model_settings", MODE_PRIVATE) }
     private var isPreparingModel by mutableStateOf(false)
@@ -356,6 +357,7 @@ class MainActivity : ComponentActivity() {
                     modelStatus = modelStatus,
                     feedback = feedback,
                     voiceStatus = voiceStatus,
+                    voiceRecognitionEventId = voiceRecognitionEventId,
                     speechStatus = speechStatus,
                     speechVoiceOptions = speechVoiceOptions,
                     selectedSpeechVoiceId = selectedSpeechVoiceId,
@@ -769,6 +771,7 @@ class MainActivity : ComponentActivity() {
                 runOnUiThread {
                     if (!isDestroyed && requestId == voiceRequestId) {
                         voiceStatus = "Te entendí: «$recognized»"
+                        voiceRecognitionEventId += 1L
                         runCommand(recognized, speakResponse = true)
                     }
                 }

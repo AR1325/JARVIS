@@ -9,7 +9,7 @@ object KnowledgeCandidateExtractor {
         Regex("""(?iu)\bme gusta(?:n)?\s+(.{3,100})""") to KnowledgeKind.INTEREST,
         Regex("""(?iu)\bmi objetivo es\s+(.{4,100})""") to KnowledgeKind.GOAL,
         Regex("""(?iu)\bquiero\s+(.{4,100})""") to KnowledgeKind.GOAL,
-        Regex("""(?iu)\bme gustaria\s+(.{4,100})""") to KnowledgeKind.GOAL,
+        Regex("""(?iu)\bme gustar[ií]a\s+(.{4,100})""") to KnowledgeKind.GOAL,
         Regex("""(?iu)\bprefiero\s+(.{3,100})""") to KnowledgeKind.PREFERENCE,
         Regex("""(?iu)\bestudio\s+(.{3,100})""") to KnowledgeKind.FACT,
         Regex("""(?iu)\bsoy estudiante de\s+(.{3,100})""") to KnowledgeKind.FACT
@@ -21,7 +21,7 @@ object KnowledgeCandidateExtractor {
         val normalized = cleaned.lowercase()
         if (normalized.endsWith("?") || normalized.startsWith("¿") ||
             normalized.startsWith("imagina ") || normalized.startsWith("supongamos ") ||
-            Regex("""(?iu)\\bquiero\\s+(saber|conocer|entender|preguntar)\\b""").containsMatchIn(cleaned)
+            Regex("""(?iu)\bquiero\s+(saber|conocer|entender|preguntar)\b""").containsMatchIn(cleaned)
         ) return emptyList()
 
         val sensitiveTerms = listOf(

@@ -130,6 +130,8 @@ fun JarvisHome(
     onPrepareWakeWordModel: () -> Unit,
     onToggleWakeWord: () -> Unit,
     onResetConversation: () -> Unit,
+    onRestoreConversation: (List<JarvisChatMessage>) -> Unit,
+    onChatHistoryChanged: (List<JarvisChatMessage>) -> Unit,
     onCopyResponse: (String) -> Unit,
     onSpeakResponse: (String) -> Unit,
     onExportChat: (String) -> Unit,
@@ -137,19 +139,11 @@ fun JarvisHome(
 ) {
     val context = LocalContext.current
     val repository = remember(context) { ChatRepository(context) }
-    val restored = remember(repository) { repository.load() }
-    val chats = remember(repository) {
-        mutableStateListOf<JarvisChatThread>().apply {
-            addAll(restored.chats)
-            if (isEmpty()) add(repository.createChat())
-        }
-    }
-    var currentChatId by rememberSaveable {
-        mutableStateOf(
-            restored.currentChatId?.takeIf { id -> chats.any { it.id == id } }
-                ?: chats.first().id
-        )
-    }
+    val initialChat = remember(repository) { repository.createChat() }
+    val chats = remember(repository) { mutableStateListOf(initialChat) }
+    var currentChatId by rememberSaveable { mutableStateOf(initialChat.id) }
+    var isHistoryLoaded by remember { mutableStateOf(false) }
+    var historySaveFailed by remember { mutableStateOf(false) }
     var command by remember { mutableStateOf("") }
     var awaitingReply by remember { mutableStateOf(false) }
     var lastRecognizedVoiceStatus by remember { mutableStateOf("") }
@@ -163,8 +157,12 @@ fun JarvisHome(
     val keyboard = LocalSoftwareKeyboardController.current
     val listState = rememberLazyListState()
 
-    fun updateActiveChat(updatedMessages: List<JarvisChatMessage>, newTitle: String? = null) {
-        val index = chats.indexOfFirst { it.id == currentChatId }
+    fun updateChat(
+        chatId: String,
+        updatedMessages: List<JarvisChatMessage>,
+        newTitle: String? = null
+    ) {
+        val index = chats.indexOfFirst { it.id == chatId }
         if (index < 0) return
         val old = chats.removeAt(index)
         chats.add(
@@ -177,7 +175,12 @@ fun JarvisHome(
         )
     }
 
+    fun updateActiveChat(updatedMessages: List<JarvisChatMessage>, newTitle: String? = null) {
+        updateChat(currentChatId, updatedMessages, newTitle)
+    }
+
     fun createNewChat() {
+        if (!isHistoryLoaded) return
         val chat = repository.createChat()
         chats.add(0, chat)
         currentChatId = chat.id
@@ -188,6 +191,7 @@ fun JarvisHome(
     }
 
     fun selectChat(chatId: String) {
+        if (!isHistoryLoaded) return
         if (chatId == currentChatId) {
             scope.launch { drawerState.close() }
             return
@@ -196,11 +200,13 @@ fun JarvisHome(
         currentChatId = chatId
         awaitingReply = false
         command = ""
-        onResetConversation()
+        val selected = chats.firstOrNull { it.id == chatId }
+        onRestoreConversation(selected?.messages.orEmpty())
         scope.launch { drawerState.close() }
     }
 
     fun submit(raw: String) {
+        if (!isHistoryLoaded) return
         val text = raw.trim()
         if (text.isEmpty()) return
         val firstMessage = activeChat.messages.none { it.fromUser }
@@ -215,8 +221,27 @@ fun JarvisHome(
         onRunCommand(text)
     }
 
-    LaunchedEffect(chats.toList(), currentChatId) {
-        repository.save(ChatSnapshot(chats.toList(), currentChatId))
+    LaunchedEffect(repository) {
+        val restored = runCatching { repository.load() }.getOrElse {
+            historySaveFailed = true
+            return@LaunchedEffect
+        }
+        chats.clear()
+        chats.addAll(restored.chats)
+        if (chats.isEmpty()) chats.add(repository.createChat())
+        currentChatId = restored.currentChatId
+            ?.takeIf { id -> chats.any { it.id == id } }
+            ?: chats.first().id
+        onRestoreConversation(
+            chats.firstOrNull { it.id == currentChatId }?.messages.orEmpty()
+        )
+        isHistoryLoaded = true
+    }
+
+    LaunchedEffect(chats.toList(), currentChatId, isHistoryLoaded) {
+        if (isHistoryLoaded) {
+            historySaveFailed = !repository.save(ChatSnapshot(chats.toList(), currentChatId))
+        }
     }
 
     LaunchedEffect(feedback, awaitingReply, currentChatId) {
@@ -245,6 +270,10 @@ fun JarvisHome(
                 awaitingReply = true
             }
         }
+    }
+
+    LaunchedEffect(currentChatId, messages) {
+        onChatHistoryChanged(messages)
     }
 
     LaunchedEffect(messages.size, awaitingReply, currentChatId) {
@@ -309,6 +338,8 @@ fun JarvisHome(
                     TopBar(
                         isModelLoaded = isModelLoaded,
                         isWakeWordEnabled = isWakeWordEnabled,
+                        isHistoryLoaded = isHistoryLoaded,
+                        historySaveFailed = historySaveFailed,
                         onOpenHistory = { scope.launch { drawerState.open() } },
                         onNewChat = ::createNewChat
                     )
@@ -346,6 +377,7 @@ fun JarvisHome(
                         value = command,
                         onValueChange = { command = it },
                         isListening = isListening,
+                        enabled = isHistoryLoaded,
                         onMic = {
                             when {
                                 isListening -> onCancelVoiceInput()
@@ -436,7 +468,7 @@ fun JarvisHome(
                                 currentChatId = chats.first().id
                                 awaitingReply = false
                                 command = ""
-                                onResetConversation()
+                                onRestoreConversation(chats.first().messages)
                             }
                             deleteChatId = null
                         }) {
@@ -604,6 +636,8 @@ private fun ChatHistoryRow(
 private fun TopBar(
     isModelLoaded: Boolean,
     isWakeWordEnabled: Boolean,
+    isHistoryLoaded: Boolean,
+    historySaveFailed: Boolean,
     onOpenHistory: () -> Unit,
     onNewChat: () -> Unit
 ) {
@@ -612,14 +646,22 @@ private fun TopBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        GlassIconButton("menu", "Abrir historial de chats", onClick = onOpenHistory)
+        GlassIconButton("menu", "Abrir historial de chats", enabled = isHistoryLoaded, onClick = onOpenHistory)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text("Inteligencia", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
             Text("JARVIS · ASISTENTE LOCAL", color = Muted, fontSize = 9.sp, letterSpacing = 0.9.sp)
         }
-        StatusChip(if (isModelLoaded) "IA LISTA" else "LOCAL", isModelLoaded)
+        StatusChip(
+            when {
+                historySaveFailed -> "ERROR HISTORIAL"
+                !isHistoryLoaded -> "CARGANDO"
+                isModelLoaded -> "IA LISTA"
+                else -> "LOCAL"
+            },
+            isModelLoaded && !historySaveFailed
+        )
         if (isWakeWordEnabled) StatusChip("MIC", true)
-        GlassIconButton("plus", "Nuevo chat", onClick = onNewChat)
+        GlassIconButton("plus", "Nuevo chat", enabled = isHistoryLoaded, onClick = onNewChat)
     }
 }
 
@@ -757,6 +799,7 @@ private fun Composer(
     value: String,
     onValueChange: (String) -> Unit,
     isListening: Boolean,
+    enabled: Boolean = true,
     onMic: () -> Unit,
     onSend: () -> Unit
 ) {
@@ -772,10 +815,11 @@ private fun Composer(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            GlassIconButton(if (isListening) "stop" else "mic", if (isListening) "Detener micrófono" else "Hablar con JARVIS", active = isListening, onClick = onMic)
+            GlassIconButton(if (isListening) "stop" else "mic", if (isListening) "Detener micrófono" else "Hablar con JARVIS", active = isListening, enabled = enabled, onClick = onMic)
             OutlinedTextField(
                 value = value,
                 onValueChange = onValueChange,
+                enabled = enabled,
                 modifier = Modifier.weight(1f),
                 placeholder = { Text("Escríbele a JARVIS…", color = Muted.copy(alpha = 0.8f)) },
                 maxLines = 4,
@@ -798,7 +842,7 @@ private fun Composer(
                         contentDescription = "Enviar mensaje"
                         role = Role.Button
                     }
-                    .clickable(enabled = value.isNotBlank(), onClick = onSend),
+                    .clickable(enabled = enabled && value.isNotBlank(), onClick = onSend),
                 shape = CircleShape,
                 color = if (value.isNotBlank()) Accent else Accent.copy(alpha = 0.25f)
             ) {
@@ -815,6 +859,7 @@ private fun GlassIconButton(
     label: String,
     description: String,
     active: Boolean = false,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     Surface(
@@ -823,7 +868,7 @@ private fun GlassIconButton(
                 contentDescription = description
                 role = Role.Button
             }
-            .clickable(onClick = onClick),
+            .clickable(enabled = enabled, onClick = onClick),
         shape = CircleShape,
         color = if (active) Accent.copy(alpha = 0.17f) else Color.White.copy(alpha = 0.045f),
         border = BorderStroke(1.dp, if (active) Accent.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.08f))

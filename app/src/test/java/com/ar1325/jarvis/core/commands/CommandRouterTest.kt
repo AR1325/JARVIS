@@ -165,6 +165,34 @@ class CommandRouterTest {
     }
 
     @Test
+    fun brightnessCommandsAcceptCommonConversationalVariations() {
+        assertEquals(
+            AssistantCommand.AdjustScreenBrightness(15),
+            CommandRouter.route("sube el brillo un poco")
+        )
+        assertEquals(
+            AssistantCommand.AdjustScreenBrightness(-15),
+            CommandRouter.route("baja la luminosidad un poco")
+        )
+        assertEquals(
+            AssistantCommand.SetScreenBrightness(80),
+            CommandRouter.route("pon la luminosidad de la pantalla al 80 por ciento")
+        )
+    }
+
+    @Test
+    fun playbackCommandsAcceptArtistAndPlaylistContext() {
+        assertEquals(
+            AssistantCommand.PlayMedia,
+            CommandRouter.route("reproduce la música de Bad Bunny")
+        )
+        assertEquals(
+            AssistantCommand.PlayMedia,
+            CommandRouter.route("pon música de mi lista de reproducción")
+        )
+    }
+
+    @Test
     fun blankAppNameIsUnknown() {
         assertEquals(
             AssistantCommand.Unknown("abre "),

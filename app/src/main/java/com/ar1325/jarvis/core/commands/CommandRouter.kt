@@ -34,6 +34,7 @@ object CommandRouter {
         "aumenta brillo", "aumenta el brillo", "aumenta la luminosidad",
         "incrementa el brillo", "mas brillo", "mas luminosidad",
         "sube un poco el brillo", "aumenta un poco el brillo",
+        "sube el brillo un poco", "sube brillo un poco",
         "haz la pantalla mas brillante"
     )
     private val brightnessDownPhrases = setOf(
@@ -41,6 +42,7 @@ object CommandRouter {
         "reduce brillo", "reduce el brillo", "reduce la luminosidad",
         "disminuye el brillo", "menos brillo", "menos luminosidad",
         "baja un poco el brillo", "reduce un poco el brillo",
+        "baja el brillo un poco", "baja la luminosidad un poco",
         "bajame un poco la luminosidad", "bajame un poco el brillo",
         "haz la pantalla menos brillante"
     )

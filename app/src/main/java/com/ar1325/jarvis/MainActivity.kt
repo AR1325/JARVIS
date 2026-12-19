@@ -31,6 +31,7 @@ import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
 import com.ar1325.jarvis.core.commands.AssistantCommand
 import com.ar1325.jarvis.core.commands.CommandRouter
+import com.ar1325.jarvis.core.chat.JarvisChatMessage
 import com.ar1325.jarvis.core.ai.LocalConversationFallback
 import com.ar1325.jarvis.core.skills.AppLaunchSkill
 import com.ar1325.jarvis.core.skills.AudioVolumeSkill
@@ -86,6 +87,7 @@ class MainActivity : ComponentActivity() {
     }
     private var localResponseJob: Job? = null
     private var conversationResetJob: Job? = null
+    private var currentChatHistory: List<JarvisChatMessage> = emptyList()
     private var shizukuBindRequested = false
     private var remoteShizukuService: IJarvisUserService? = null
     private data class PendingShizukuCommand(
@@ -383,6 +385,8 @@ class MainActivity : ComponentActivity() {
                     onPrepareWakeWordModel = ::prepareWakeWordModel,
                     onToggleWakeWord = ::toggleWakeWord,
                     onResetConversation = ::startNewConversation,
+                    onRestoreConversation = ::restoreConversation,
+                    onChatHistoryChanged = { currentChatHistory = it },
                     onCopyResponse = ::copyResponse,
                     onSpeakResponse = ::speakResponse,
                     onExportChat = ::copyResponse,
@@ -926,6 +930,7 @@ class MainActivity : ComponentActivity() {
                 modelSettingsPrefs.edit().putString("selected_model", variant.id).apply()
                 modelRepository = LocalModelRepository(this@MainActivity, variant)
                 localAiEngine = LocalAiEngine(this@MainActivity, modelRepository)
+                localAiEngine.restoreConversation(currentChatHistory)
                 isModelDownloaded = modelRepository.isDownloaded()
                 modelProgress = 0
                 modelStatus = if (isModelDownloaded) {
@@ -1114,13 +1119,14 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startNewConversation() {
+        currentChatHistory = emptyList()
         localResponseJob?.cancel()
         val hadLoadedModel = localAiEngine.isLoaded
         conversationResetJob = activityScope.launch {
             try {
                 localAiEngine.resetConversation()
                 feedback = if (hadLoadedModel) {
-                    "Conversación nueva. El contexto anterior de Qwen se reinició."
+                    "Conversación nueva. El contexto anterior del modelo local se reinició."
                 } else {
                     "Conversación nueva."
                 }
@@ -1128,6 +1134,22 @@ class MainActivity : ComponentActivity() {
                 throw cancelled
             } catch (exception: Exception) {
                 feedback = "No pude reiniciar la conversación: ${exception.message ?: "error desconocido"}."
+            }
+        }
+    }
+
+    private fun restoreConversation(messages: List<JarvisChatMessage>) {
+        currentChatHistory = messages.toList()
+        localResponseJob?.cancel()
+        conversationResetJob?.cancel()
+        conversationResetJob = activityScope.launch {
+            try {
+                localAiEngine.restoreConversation(currentChatHistory)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (exception: Exception) {
+                modelStatus =
+                    "No pude recuperar el contexto de este chat: ${exception.message ?: "error desconocido"}."
             }
         }
     }

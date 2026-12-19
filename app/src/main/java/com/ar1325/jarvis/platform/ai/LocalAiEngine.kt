@@ -7,8 +7,10 @@ import com.google.ai.edge.litertlm.Conversation
 import com.google.ai.edge.litertlm.ConversationConfig
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.Message
 import com.google.ai.edge.litertlm.SamplerConfig
 import com.google.ai.edge.litertlm.ThinkingConfig
+import com.ar1325.jarvis.core.chat.JarvisChatMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.sync.Mutex
@@ -31,6 +33,12 @@ class LocalAiEngine(
 
     @Volatile private var engine: Engine? = null
     @Volatile private var conversation: Conversation? = null
+    @Volatile private var pendingInitialMessages: List<Message> = emptyList()
+
+    companion object {
+        private const val MAX_RESTORED_MESSAGES = 12
+        private const val MAX_RESTORED_MESSAGE_CHARACTERS = 1_000
+    }
 
     val isLoaded: Boolean
         get() = engine != null && conversation != null
@@ -55,7 +63,9 @@ class LocalAiEngine(
             try {
                 newEngine.initialize()
 
-                val newConversation = newEngine.createConversation(conversationConfig())
+                val newConversation = newEngine.createConversation(
+                    conversationConfig(pendingInitialMessages)
+                )
 
                 engine = newEngine
                 conversation = newConversation
@@ -66,10 +76,26 @@ class LocalAiEngine(
         }
     }
 
-    suspend fun resetConversation() = mutex.withLock {
+    suspend fun resetConversation() = restoreConversation(emptyList())
+
+    /**
+     * Rebuilds the LiteRT conversation from the visible chat transcript.
+     * Pending history is retained until the model is loaded.
+     */
+    suspend fun restoreConversation(messages: List<JarvisChatMessage>) = mutex.withLock {
+        val initialMessages = messages
+            .takeLast(MAX_RESTORED_MESSAGES)
+            .mapNotNull { message ->
+                val text = message.text.trim().takeLast(MAX_RESTORED_MESSAGE_CHARACTERS)
+                if (text.isBlank()) null
+                else if (message.fromUser) Message.user(text)
+                else Message.model(text)
+            }
+        pendingInitialMessages = initialMessages
+
         val activeEngine = engine ?: return@withLock
         withContext(Dispatchers.IO) {
-            val replacement = activeEngine.createConversation(conversationConfig())
+            val replacement = activeEngine.createConversation(conversationConfig(initialMessages))
             val previous = conversation
             conversation = replacement
             runCatching { previous?.close() }
@@ -77,8 +103,9 @@ class LocalAiEngine(
         }
     }
 
-    private fun conversationConfig(): ConversationConfig =
+    private fun conversationConfig(initialMessages: List<Message>): ConversationConfig =
         ConversationConfig(
+            initialMessages = initialMessages,
             systemInstruction = Contents.of(
                 """
                 Eres JARVIS, un asistente personal local para Android.

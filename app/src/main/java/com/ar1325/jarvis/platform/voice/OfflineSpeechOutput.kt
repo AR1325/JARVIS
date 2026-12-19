@@ -1,9 +1,13 @@
 package com.ar1325.jarvis.platform.voice
 
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 data class SpeechVoiceOption(
     val id: String,
@@ -26,6 +30,28 @@ class OfflineSpeechOutput(
     }
 
     private val appContext = context.applicationContext
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val completionCallbacks = ConcurrentHashMap<String, () -> Unit>()
+    private val utteranceProgressListener = object : UtteranceProgressListener() {
+        override fun onStart(utteranceId: String) = Unit
+
+        override fun onDone(utteranceId: String) {
+            dispatchCompletion(utteranceId)
+        }
+
+        override fun onError(utteranceId: String) {
+            dispatchCompletion(utteranceId)
+        }
+
+        override fun onError(utteranceId: String, errorCode: Int) {
+            dispatchCompletion(utteranceId)
+        }
+
+        override fun onStop(utteranceId: String, interrupted: Boolean) {
+            dispatchCompletion(utteranceId)
+        }
+    }
+
     private val preferences by lazy {
         appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     }
@@ -44,6 +70,7 @@ class OfflineSpeechOutput(
                 return@TextToSpeech
             }
 
+            engine.setOnUtteranceProgressListener(utteranceProgressListener)
             refreshVoices(reportStatus = true)
         }
     }
@@ -119,14 +146,26 @@ class OfflineSpeechOutput(
         return true
     }
 
-    fun speak(text: String): Boolean {
+    fun speak(text: String, onDone: (() -> Unit)? = null): Boolean {
         if (!ready || text.isBlank()) return false
         val engine = tts ?: return false
         applySavedVoice(engine)
-        return runCatching {
-            engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, "jarvis-\${System.nanoTime()}") ==
+
+        val utteranceId = "jarvis-" + System.nanoTime()
+        if (onDone != null) completionCallbacks[utteranceId] = onDone
+
+        val started = runCatching {
+            engine.speak(text, TextToSpeech.QUEUE_FLUSH, null, utteranceId) ==
                 TextToSpeech.SUCCESS
         }.getOrDefault(false)
+
+        if (!started) completionCallbacks.remove(utteranceId)
+        return started
+    }
+
+    private fun dispatchCompletion(utteranceId: String) {
+        val callback = completionCallbacks.remove(utteranceId) ?: return
+        mainHandler.post { callback() }
     }
 
     private fun applySavedVoice(engine: TextToSpeech) {
@@ -147,6 +186,7 @@ class OfflineSpeechOutput(
 
     fun release() {
         stop()
+        completionCallbacks.clear()
         tts?.shutdown()
         tts = null
         ready = false

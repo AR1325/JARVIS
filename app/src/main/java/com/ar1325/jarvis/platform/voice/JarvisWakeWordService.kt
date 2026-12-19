@@ -81,6 +81,7 @@ class JarvisWakeWordService : Service() {
     private var spottingThread: Thread? = null
     private var recognizer: SpeechRecognizer? = null
     private var recognitionGeneration = 0L
+    private var responseGeneration = 0L
 
     override fun onCreate() {
         super.onCreate()
@@ -424,13 +425,8 @@ class JarvisWakeWordService : Service() {
             val message = "No hay reconocimiento de voz local disponible."
             WakeWordRuntimeState.status = message
             updateNotification(message)
-            speechOutput.speak(message)
             isWaitingForCommand = false
-            mainHandler.postDelayed({
-                if (!isDestroyed && generation == recognitionGeneration) {
-                    startKeywordSpotting()
-                }
-            }, 2_000L)
+            speakAndResume(message)
             return
         }
 
@@ -455,8 +451,7 @@ class JarvisWakeWordService : Service() {
                     val message = recognitionFailureMessage(error)
                     WakeWordRuntimeState.status = message
                     updateNotification(message)
-                    speechOutput.speak(message)
-                    resumeWakeWordAfterResponse()
+                    speakAndResume(message)
                 }
 
                 override fun onResults(results: android.os.Bundle?) {
@@ -470,11 +465,10 @@ class JarvisWakeWordService : Service() {
                         val message = "No entendí la orden."
                         WakeWordRuntimeState.status = message
                         updateNotification(message)
-                        speechOutput.speak(message)
+                        speakAndResume(message)
                     } else {
                         executeRecognizedCommand(command)
                     }
-                    resumeWakeWordAfterResponse()
                 }
 
                 override fun onPartialResults(partialResults: android.os.Bundle?) = Unit
@@ -497,8 +491,7 @@ class JarvisWakeWordService : Service() {
                 "No pude iniciar el reconocimiento de voz local: ${exception.message ?: exception.javaClass.simpleName}."
             WakeWordRuntimeState.status = message
             updateNotification(message)
-            speechOutput.speak("No pude iniciar el reconocimiento de voz local.")
-            resumeWakeWordAfterResponse()
+            speakAndResume("No pude iniciar el reconocimiento de voz local.")
         }
     }
 
@@ -568,14 +561,36 @@ class JarvisWakeWordService : Service() {
 
         WakeWordRuntimeState.status = result.message
         updateNotification(result.message)
-        speechOutput.speak(result.message)
+        speakAndResume(result.message)
+    }
+
+    private fun speakAndResume(message: String) {
+        val expectedGeneration = ++responseGeneration
+        val started = speechOutput.speak(message) {
+            completeSpeechResponse(expectedGeneration)
+        }
+        if (!started) {
+            completeSpeechResponse(expectedGeneration)
+        } else {
+            // TTS completion normally resumes immediately. This is only a safety
+            // timeout in case the engine never sends onDone/onError.
+            mainHandler.postDelayed({
+                completeSpeechResponse(expectedGeneration)
+            }, 60_000L)
+        }
+    }
+
+    private fun completeSpeechResponse(expectedGeneration: Long) {
+        if (isDestroyed || terminalFailure || expectedGeneration != responseGeneration) return
+        responseGeneration += 1L
+        resumeWakeWordAfterResponse()
     }
 
     private fun resumeWakeWordAfterResponse() {
-        // Give offline TTS time to finish before reopening the microphone.
+        // Let the final audio buffer drain before reopening the microphone.
         mainHandler.postDelayed({
             if (!isDestroyed && !terminalFailure) startKeywordSpotting()
-        }, 3_500L)
+        }, 350L)
     }
 
     private fun publishStatus() {
@@ -614,6 +629,7 @@ class JarvisWakeWordService : Service() {
         runCatching { recorderToStop?.stop() }
 
         recognitionGeneration += 1L
+        responseGeneration += 1L
         runCatching { recognizer?.cancel() }
         runCatching { recognizer?.destroy() }
         recognizer = null

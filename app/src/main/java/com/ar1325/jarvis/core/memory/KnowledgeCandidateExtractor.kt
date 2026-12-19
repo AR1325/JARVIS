@@ -75,20 +75,25 @@ object KnowledgeCandidateExtractor {
                     val evidence = item.optString("evidence").trim().take(320)
                     val confidence = item.optDouble("confidence", 0.0).coerceIn(0.0, 1.0)
                     if (label.length < 3 || evidence.length < 8 ||
-                        confidence < 0.60 || !isSupportedBySource(evidence, sourceText)
+                        confidence < 0.60 ||
+                        !isSupportedBySource(evidence, sourceText) ||
+                        !isLabelSupportedByEvidence(label, evidence)
                     ) continue
                     val tagsJson = item.optJSONArray("tags")
+                    val normalizedSource = KnowledgeGraphMerger.normalize(sourceText)
                     val tags = if (tagsJson == null) emptyList() else buildList {
                         for (tagIndex in 0 until minOf(tagsJson.length(), 4)) {
-                            tagsJson.optString(tagIndex).trim().take(48)
-                                .takeIf(String::isNotBlank)?.let(::add)
+                            val tag = tagsJson.optString(tagIndex).trim().take(48)
+                            if (tag.isNotBlank() &&
+                                normalizedSource.contains(KnowledgeGraphMerger.normalize(tag))
+                            ) add(tag)
                         }
                     }
                     add(
                         KnowledgeCandidate(
                             label = label,
                             kind = type,
-                            description = item.optString("description").trim().take(240),
+                            description = evidence,
                             evidence = evidence,
                             confidence = confidence,
                             tags = tags
@@ -110,6 +115,16 @@ object KnowledgeCandidateExtractor {
         )
         val normalizedText = KnowledgeGraphMerger.normalize(text)
         return sensitiveTerms.any { KnowledgeGraphMerger.normalize(it) in normalizedText }
+    }
+
+    private fun isLabelSupportedByEvidence(label: String, evidence: String): Boolean {
+        val labelTokens = KnowledgeGraphMerger.normalize(label)
+            .split(' ')
+            .filter { it.length > 2 }
+        val evidenceTokens = KnowledgeGraphMerger.normalize(evidence)
+            .split(' ')
+            .toSet()
+        return labelTokens.isNotEmpty() && labelTokens.all { it in evidenceTokens }
     }
 
     private fun isSupportedBySource(evidence: String, source: String): Boolean {

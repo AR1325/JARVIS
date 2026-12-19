@@ -24,15 +24,7 @@ object KnowledgeCandidateExtractor {
             Regex("""(?iu)\bquiero\s+(saber|conocer|entender|preguntar)\b""").containsMatchIn(cleaned)
         ) return emptyList()
 
-        val sensitiveTerms = listOf(
-            "salud", "enfermedad", "diagnostico", "medico", "medicina",
-            "religion", "politica", "sexual", "orientacion", "antecedentes",
-            "contraseña", "password", "clave privada", "token", "cuenta bancaria"
-        )
-        val normalizedText = KnowledgeGraphMerger.normalize(cleaned)
-        if (sensitiveTerms.any { KnowledgeGraphMerger.normalize(it) in normalizedText }) {
-            return emptyList()
-        }
+        if (containsSensitiveMaterial(cleaned)) return emptyList()
 
         return patterns.mapNotNull { (pattern, kind) ->
             val match = pattern.find(cleaned) ?: return@mapNotNull null
@@ -45,8 +37,8 @@ object KnowledgeCandidateExtractor {
             KnowledgeCandidate(
                 label = subject.replaceFirstChar { it.uppercase() },
                 kind = kind,
-                description = cleaned.take(220),
-                evidence = cleaned.take(320),
+                description = match.value.trim().take(220),
+                evidence = match.value.trim().take(320),
                 confidence = 0.72,
                 tags = topicTags(cleaned)
             )
@@ -54,6 +46,7 @@ object KnowledgeCandidateExtractor {
     }
 
     fun parseModelOutput(raw: String, sourceText: String): List<KnowledgeCandidate> {
+        if (containsSensitiveMaterial(sourceText)) return emptyList()
         val start = raw.indexOf('{')
         val end = raw.lastIndexOf('}')
         if (start < 0 || end <= start) return emptyList()
@@ -93,6 +86,17 @@ object KnowledgeCandidateExtractor {
                 }
             }.distinctBy { KnowledgeGraphMerger.normalize(it.label) + it.kind.name }
         }.getOrDefault(emptyList())
+    }
+
+    private fun containsSensitiveMaterial(text: String): Boolean {
+        val sensitiveTerms = listOf(
+            "salud", "enfermedad", "diagnostico", "medico", "medicina",
+            "medicamento", "tratamiento", "pastillas", "ansiedad", "depresion", "terapia",
+            "religion", "politica", "sexual", "orientacion", "antecedentes",
+            "contraseña", "password", "clave privada", "token", "cuenta bancaria"
+        )
+        val normalizedText = KnowledgeGraphMerger.normalize(text)
+        return sensitiveTerms.any { KnowledgeGraphMerger.normalize(it) in normalizedText }
     }
 
     private fun isSupportedBySource(evidence: String, source: String): Boolean {

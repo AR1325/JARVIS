@@ -31,7 +31,7 @@ El teléfono objetivo es Android 17. Esta alpha utiliza APIs compatibles con el 
 - Síntesis de voz con una voz española instalada que no requiera red.
 - Registro como asistente Android mediante VoiceInteractionService.
 - Estado, permiso y UserService Binder/AIDL tipado para Shizuku. Incluye operaciones allowlisted para activar/desactivar Wi-Fi, fijar brillo, controlar brillo automático, ahorro de batería y rotación automática; no acepta comandos libres y requiere una identidad shell/root.
-- Descarga opcional y carga CPU de Qwen3 0.6B INT4 mediante LiteRT-LM.
+- Descarga bajo demanda y carga CPU de Gemma 4 E2B-it como modelo principal, con Qwen3 0.6B INT4 como alternativa, mediante LiteRT-LM.
 - Prototipo de palabra de activación «Jarvis» con Sherpa-ONNX, reconocimiento local de la orden y servicio de micrófono en primer plano con notificación visible.
 
 ## Límites importantes

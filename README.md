@@ -117,3 +117,11 @@ La pantalla principal usa un hilo de chat y un cajón lateral para herramientas.
 - Pruebas unitarias para clasificar el proceso principal, el servicio de activación y procesos ajenos.
 - CI verifica la firma del APK y publica en el resumen el SHA-256 del archivo y la huella SHA-256 del certificado.
 - La firma estable sigue siendo opcional mientras no se configure el secreto privado `JARVIS_DEBUG_KEYSTORE_BASE64`. Consulta [la guía de firma de depuración](docs/ANDROID_DEBUG_SIGNING.md).
+
+
+## JARVIS 0.4.0-alpha23
+
+- El servicio de palabra de activación mantiene su creación ligera y se promueve a primer plano antes de inicializar TextToSpeech y los componentes auxiliares.
+- La inicialización de dependencias ahora queda dentro del manejo de errores del arranque, con registro explícito de las etapas.
+- El cierre del servicio libera TextToSpeech solo si llegó a inicializarse.
+- La compilación valida el nuevo orden, pero la estabilidad de micrófono y Sherpa-ONNX todavía requiere una prueba real en el Galaxy A55.

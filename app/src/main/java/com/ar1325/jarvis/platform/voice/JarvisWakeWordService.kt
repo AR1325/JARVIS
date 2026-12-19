@@ -83,14 +83,29 @@ class JarvisWakeWordService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        modelRepository = WakeWordModelRepository(this)
-
-        val appLaunch = AppLaunchSkill(this)
-        appLaunchSkill = appLaunch
-        mediaPlaybackSkill = MediaPlaybackSkill(MediaSessionGateway(this), appLaunch)
-        volumeSkill = AudioVolumeSkill(this)
-        speechOutput = OfflineSpeechOutput(this, onStatus = { })
+        // Keep service creation lightweight. Android requires a microphone
+        // foreground service to promote itself promptly after startForegroundService().
         createNotificationChannel()
+        Log.i(TAG, "Servicio de activación creado; inicialización diferida hasta entrar en primer plano.")
+    }
+
+    private fun initializeRuntimeDependencies() {
+        if (!::modelRepository.isInitialized) {
+            modelRepository = WakeWordModelRepository(this)
+        }
+
+        if (!::appLaunchSkill.isInitialized) {
+            val appLaunch = AppLaunchSkill(this)
+            appLaunchSkill = appLaunch
+            mediaPlaybackSkill = MediaPlaybackSkill(MediaSessionGateway(this), appLaunch)
+            volumeSkill = AudioVolumeSkill(this)
+        }
+
+        if (!::speechOutput.isInitialized) {
+            speechOutput = OfflineSpeechOutput(this, onStatus = { })
+        }
+
+        Log.i(TAG, "Dependencias del servicio de activación inicializadas.")
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -104,8 +119,19 @@ class JarvisWakeWordService : Service() {
         }
 
         return try {
+            // Promote before binding TTS or constructing platform helpers. This
+            // avoids spending the foreground-service startup window on initialization.
             promoteToForeground("Preparando detector local…")
+            Log.i(TAG, "Servicio promovido a primer plano; inicializando dependencias.")
+            initializeRuntimeDependencies()
             startKeywordSpotting()
+            START_NOT_STICKY
+        } catch (linkage: LinkageError) {
+            failAndStop(
+                "No se pudo cargar un componente nativo del servicio de voz (${linkage.javaClass.simpleName}).",
+                linkage,
+                startId
+            )
             START_NOT_STICKY
         } catch (exception: SecurityException) {
             failAndStop(
@@ -114,9 +140,9 @@ class JarvisWakeWordService : Service() {
                 startId
             )
             START_NOT_STICKY
-        } catch (exception: RuntimeException) {
+        } catch (exception: Exception) {
             failAndStop(
-                "No pude iniciar el servicio de escucha: ${exception.message ?: exception.javaClass.simpleName}.",
+                "No pude preparar el servicio de escucha: ${exception.message ?: exception.javaClass.simpleName}.",
                 exception,
                 startId
             )
@@ -637,7 +663,9 @@ class JarvisWakeWordService : Service() {
         }
         spottingThread = null
 
-        runCatching { speechOutput.release() }
+        if (::speechOutput.isInitialized) {
+            runCatching { speechOutput.release() }
+        }
 
         mainHandler.removeCallbacksAndMessages(null)
         publishStatus()

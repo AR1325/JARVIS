@@ -1,6 +1,7 @@
 package com.ar1325.jarvis.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ModalBottomSheet
@@ -156,6 +157,8 @@ fun JarvisHome(
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var showKnowledgeMap by rememberSaveable { mutableStateOf(false) }
     var deleteChatId by rememberSaveable { mutableStateOf<String?>(null) }
+
+    BackHandler(enabled = showKnowledgeMap) { showKnowledgeMap = false }
 
     val activeChat = chats.firstOrNull { it.id == currentChatId } ?: chats.first()
     val messages = activeChat.messages

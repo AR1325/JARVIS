@@ -29,7 +29,7 @@ El LLM nunca tendrá acceso libre a comandos shell. Solo podrá solicitar habili
 
 La escucha continua es un prototipo. No se inicia oculta, no se reactiva por sí sola después de reiniciar y no se considera fiable hasta medir falsos positivos, batería, pantalla apagada, Doze y permisos en el A55. El proceso secundario separado mejora la tolerancia a fallos nativos, pero no crea un sandbox de seguridad ni sustituye la validación física del micrófono/modelo.
 
-En alpha25, los comandos reconocidos siguen usando las habilidades rápidas dentro de `JarvisWakeWordService`. Si el router devuelve `Unknown`, el servicio emite un broadcast explícito y no exportado con un ID de correlación. `MainActivity`, cuando su proceso está vivo, ejecuta la consulta con el `LocalAiEngine` ya cargado y devuelve el texto al servicio; este habla la respuesta y reanuda el detector. El servicio aplica un timeout de 40 segundos y responde con un error si el núcleo no devuelve resultado. Esta ruta evita cargar una segunda instancia de Gemma en el proceso `:wakeword`, pero depende de que el proceso principal esté disponible. La integración aún requiere pruebas físicas y no corrige por sí sola un posible cierre nativo del detector.
+En alpha25, los comandos reconocidos siguen usando las habilidades rápidas dentro de `JarvisWakeWordService`. Si el router devuelve `Unknown`, el servicio emite un broadcast explícito y no exportado con un ID de correlación. `MainActivity`, cuando su proceso está vivo, ejecuta la consulta con el `LocalAiEngine` ya cargado y devuelve el texto al servicio; este habla la respuesta y reanuda el detector. El servicio aplica un timeout de 40 segundos y responde con un error si el núcleo no devuelve resultado. Esta ruta evita cargar una segunda instancia de Gemma en el proceso `:wakeword`, pero depende de que el proceso principal esté disponible. La integración aún requiere pruebas físicas y no corrige por sí sola un posible cierre nativo del detector. El servicio conserva checkpoints de la etapa activa (Sherpa-ONNX, AudioRecord, SpeechRecognizer, núcleo conversacional y TTS) para ayudar a correlacionar un cierre con el trabajo que se realizaba.
 
 ### Inteligencia local
 
@@ -53,6 +53,7 @@ En alpha25, los comandos reconocidos siguen usando las habilidades rápidas dent
 - `KnowledgeGraphRepository` persiste nodos, aristas, evidencia, confianza y estado de captura con `AtomicFile` en `filesDir/knowledge-graph.json`.
 - `KnowledgeMapScreen` es un panel independiente de la conversación; permite pausar la captura, borrar una rama o eliminar todo el mapa.
 - La extracción se inicia tras la respuesta conversacional y reutiliza el motor cargado. No inicializa un segundo runtime.
+- Una señal ligera de afirmación personal evita invocar el extractor para saludos y preguntas comunes. Las respuestas posteriores reciben hasta 8 recuerdos relevantes por coincidencia léxica con el mensaje actual y un máximo de 1.500 caracteres; el bloque se identifica como referencia histórica, no como instrucción.
 - La memoria es experimental. La extracción heurística es deliberadamente limitada y la interpretación del LLM debe revisarse en uso real. El usuario conserva controles de pausa y borrado.
 
 ### Habilidades deterministas

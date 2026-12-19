@@ -125,3 +125,13 @@ La pantalla principal usa un hilo de chat y un cajón lateral para herramientas.
 - La inicialización de dependencias ahora queda dentro del manejo de errores del arranque, con registro explícito de las etapas.
 - El cierre del servicio libera TextToSpeech solo si llegó a inicializarse.
 - La compilación valida el nuevo orden, pero la estabilidad de micrófono y Sherpa-ONNX todavía requiere una prueba real en el Galaxy A55.
+
+
+## JARVIS 0.4.0-alpha24 · auditoría y endurecimiento
+
+- Se redujo el arranque del servicio de activación: al iniciar solo prepara el repositorio del detector; las habilidades Android y TextToSpeech se inicializan después de detectar «Jarvis».
+- Los diagnósticos clasifican también los fallos genéricos de preparación y conservan el mensaje original al consultar las salidas de proceso.
+- La lectura del brillo ahora aplica el timeout antes de consumir la salida del comando; si no puede leer el valor actual, no aplica un brillo estimado.
+- Se añadieron pruebas para la clasificación de errores del servicio.
+- CI ejecuta pruebas unitarias, Android Lint y compilación.
+- La validación de micrófono, Sherpa-ONNX, SpeechRecognizer y políticas de One UI sigue requiriendo una prueba física en el Galaxy A55.

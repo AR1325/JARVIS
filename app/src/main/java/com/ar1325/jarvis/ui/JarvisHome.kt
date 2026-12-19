@@ -16,6 +16,7 @@ import com.ar1325.jarvis.core.chat.ChatRepository
 import com.ar1325.jarvis.core.chat.ChatSnapshot
 import com.ar1325.jarvis.core.chat.JarvisChatMessage
 import com.ar1325.jarvis.core.chat.JarvisChatThread
+import com.ar1325.jarvis.core.memory.KnowledgeGraphSnapshot
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -118,6 +119,10 @@ fun JarvisHome(
     wakeWordModelStatus: String,
     isWakeWordEnabled: Boolean,
     wakeWordStatus: String,
+    knowledgeSnapshot: KnowledgeGraphSnapshot,
+    onSetKnowledgeMemoryEnabled: (Boolean) -> Unit,
+    onDeleteKnowledgeNode: (String) -> Unit,
+    onClearKnowledgeMap: () -> Unit,
     onOpenNotificationSettings: () -> Unit,
     onRequestShizuku: () -> Unit,
     onRequestAssistantRole: () -> Unit,
@@ -149,10 +154,22 @@ fun JarvisHome(
     var command by remember { mutableStateOf("") }
     var awaitingReply by remember { mutableStateOf(false) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showKnowledgeMap by rememberSaveable { mutableStateOf(false) }
     var deleteChatId by rememberSaveable { mutableStateOf<String?>(null) }
 
     val activeChat = chats.firstOrNull { it.id == currentChatId } ?: chats.first()
     val messages = activeChat.messages
+
+    if (showKnowledgeMap) {
+        KnowledgeMapScreen(
+            snapshot = knowledgeSnapshot,
+            onBack = { showKnowledgeMap = false },
+            onSetMemoryEnabled = onSetKnowledgeMemoryEnabled,
+            onDeleteNode = onDeleteKnowledgeNode,
+            onClearAll = onClearKnowledgeMap
+        )
+        return
+    }
     val drawerState = rememberDrawerState(DrawerValue.Closed)
     val scope = rememberCoroutineScope()
     val keyboard = LocalSoftwareKeyboardController.current
@@ -346,7 +363,7 @@ fun JarvisHome(
                         isHistoryLoaded = isHistoryLoaded,
                         historySaveFailed = historySaveFailed,
                         onOpenHistory = { scope.launch { drawerState.open() } },
-                        onNewChat = ::createNewChat
+                        onOpenKnowledgeMap = { showKnowledgeMap = true }
                     )
 
                     LazyColumn(
@@ -644,7 +661,7 @@ private fun TopBar(
     isHistoryLoaded: Boolean,
     historySaveFailed: Boolean,
     onOpenHistory: () -> Unit,
-    onNewChat: () -> Unit
+    onOpenKnowledgeMap: () -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
@@ -666,7 +683,7 @@ private fun TopBar(
             isModelLoaded && !historySaveFailed
         )
         if (isWakeWordEnabled) StatusChip("MIC", true)
-        GlassIconButton("plus", "Nuevo chat", enabled = isHistoryLoaded, onClick = onNewChat)
+        GlassIconButton("network", "Abrir mapa de conocimiento", enabled = isHistoryLoaded, onClick = onOpenKnowledgeMap)
     }
 }
 
@@ -897,6 +914,14 @@ private fun JarvisGlyph(name: String, tint: Color, modifier: Modifier = Modifier
         }
 
         when (name) {
+            "network" -> {
+                line(Offset(w * 0.30f, h * 0.34f), Offset(w * 0.69f, h * 0.27f))
+                line(Offset(w * 0.30f, h * 0.34f), Offset(w * 0.50f, h * 0.72f))
+                line(Offset(w * 0.69f, h * 0.27f), Offset(w * 0.50f, h * 0.72f))
+                drawCircle(tint, stroke * 1.7f, Offset(w * 0.30f, h * 0.34f))
+                drawCircle(tint, stroke * 1.7f, Offset(w * 0.69f, h * 0.27f))
+                drawCircle(tint, stroke * 1.7f, Offset(w * 0.50f, h * 0.72f))
+            }
             "menu" -> {
                 for (i in 0..2) {
                     val y = h * (0.28f + i * 0.22f)

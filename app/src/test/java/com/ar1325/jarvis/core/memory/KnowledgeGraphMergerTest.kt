@@ -100,6 +100,42 @@ class KnowledgeGraphMergerTest {
     }
 
     @Test
+    fun modelExtractionRejectsUnsupportedLabelsAndFiltersInventedTags() {
+        val source = "Estoy desarrollando JARVIS para Android."
+        val unsupportedLabel = """
+            {"memories":[
+              {
+                "label":"Ingeniería aeroespacial",
+                "type":"PROJECT",
+                "description":"Proyecto de software.",
+                "evidence":"Estoy desarrollando JARVIS para Android.",
+                "confidence":0.99,
+                "tags":["Android"]
+              }
+            ]}
+        """.trimIndent()
+        val groundedLabel = """
+            {"memories":[
+              {
+                "label":"JARVIS",
+                "type":"PROJECT",
+                "description":"Proyecto de software.",
+                "evidence":"Estoy desarrollando JARVIS para Android.",
+                "confidence":0.99,
+                "tags":["Android","NASA"]
+              }
+            ]}
+        """.trimIndent()
+
+        assertTrue(
+            KnowledgeCandidateExtractor.parseModelOutput(unsupportedLabel, source).isEmpty()
+        )
+        val accepted = KnowledgeCandidateExtractor.parseModelOutput(groundedLabel, source).single()
+        assertEquals("Estoy desarrollando JARVIS para Android.", accepted.description)
+        assertEquals(listOf("Android"), accepted.tags)
+    }
+
+    @Test
     fun memorySignalGateIgnoresOrdinaryQuestions() {
         assertTrue(
             KnowledgeCandidateExtractor.mayContainExplicitMemorySignal(

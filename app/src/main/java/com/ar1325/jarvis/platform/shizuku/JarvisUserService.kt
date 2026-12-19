@@ -55,7 +55,8 @@ class JarvisUserService : IJarvisUserService.Stub() {
             return "El ajuste relativo del brillo debe estar entre 1 y 50 puntos."
         }
 
-        val current = readIntegerSetting("system", "screen_brightness") ?: 128
+        val current = readIntegerSetting("system", "screen_brightness")
+            ?: return "No pude leer el brillo actual; no cambié el valor."
         val delta = ((deltaPercent / 100.0) * 255.0).toInt()
         val target = (current + delta).coerceIn(1, 255)
         val modeFailure = runFixedCommand(
@@ -73,18 +74,28 @@ class JarvisUserService : IJarvisUserService.Stub() {
     }
 
     private fun readIntegerSetting(namespace: String, key: String): Int? {
+        var process: Process? = null
         return try {
-            val process = ProcessBuilder(
+            process = ProcessBuilder(
                 "/system/bin/settings", "get", namespace, key
             ).redirectErrorStream(true).start()
-            val output = process.inputStream.bufferedReader().use { it.readText().trim() }
-            if (!process.waitFor(8, TimeUnit.SECONDS) || process.exitValue() != 0) {
+
+            // Wait before reading the pipe. Reading first could block forever and
+            // make the timeout ineffective if the system command hangs.
+            if (!process.waitFor(8, TimeUnit.SECONDS)) {
                 process.destroyForcibly()
-                null
-            } else {
-                output.toIntOrNull()
+                process.waitFor(1, TimeUnit.SECONDS)
+                return null
             }
+            if (process.exitValue() != 0) return null
+
+            process.inputStream.bufferedReader().use { it.readText().trim().toIntOrNull() }
+        } catch (exception: InterruptedException) {
+            process?.destroyForcibly()
+            Thread.currentThread().interrupt()
+            null
         } catch (exception: Exception) {
+            process?.destroyForcibly()
             null
         }
     }

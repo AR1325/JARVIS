@@ -74,6 +74,7 @@ class KnowledgeGraphMergerTest {
         assertTrue(result.nodes.none { it.id == project.id })
         assertFalse(result.edges.any { it.sourceId == project.id || it.targetId == project.id })
         assertTrue(result.nodes.any { it.id == KnowledgeGraphSnapshot.ROOT_ID })
+        assertTrue(result.nodes.none { it.kind == KnowledgeKind.TOPIC })
         assertEquals(graph, KnowledgeGraphMerger.deleteNode(graph, KnowledgeGraphSnapshot.ROOT_ID))
     }
 
@@ -101,7 +102,20 @@ class KnowledgeGraphMergerTest {
         val question = KnowledgeCandidateExtractor.fromExplicitText("¿Qué es la inteligencia artificial?")
 
         assertTrue(project.any { it.kind == KnowledgeKind.PROJECT })
+        val goal = KnowledgeCandidateExtractor.fromExplicitText(
+            "Me gustaría implementar un mapa de conocimiento."
+        )
+        val indirectQuestion = KnowledgeCandidateExtractor.fromExplicitText(
+            "Quiero saber cómo funciona la inteligencia artificial"
+        )
+        val sensitive = KnowledgeCandidateExtractor.fromExplicitText(
+            "Estoy desarrollando una herramienta para registrar un diagnóstico médico."
+        )
+
         assertTrue(interest.any { it.kind == KnowledgeKind.INTEREST })
+        assertTrue(goal.any { it.kind == KnowledgeKind.GOAL })
+        assertTrue(indirectQuestion.isEmpty())
+        assertTrue(sensitive.isEmpty())
         assertTrue(question.isEmpty())
     }
 }

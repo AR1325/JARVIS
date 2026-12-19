@@ -5,7 +5,9 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.AudioFormat
 import android.media.AudioRecord
@@ -30,6 +32,7 @@ import com.ar1325.jarvis.core.skills.SkillResult
 import com.ar1325.jarvis.platform.media.MediaAction
 import com.ar1325.jarvis.platform.media.MediaSessionGateway
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import com.k2fsa.sherpa.onnx.FeatureConfig
 import com.k2fsa.sherpa.onnx.KeywordSpotter
 import com.k2fsa.sherpa.onnx.KeywordSpotterConfig
@@ -196,7 +199,7 @@ class JarvisWakeWordService : Service() {
 
     private fun promoteToForeground(message: String) {
         val notification = buildNotification(message)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             startForeground(
                 NOTIFICATION_ID,
                 notification,
@@ -390,6 +393,14 @@ class JarvisWakeWordService : Service() {
     }
 
     private fun createStartedAudioRecord(bufferSize: Int): AudioRecord {
+        if (ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.RECORD_AUDIO
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            throw SecurityException("El permiso RECORD_AUDIO no está concedido.")
+        }
+
         val sources = listOf(
             MediaRecorder.AudioSource.VOICE_RECOGNITION,
             MediaRecorder.AudioSource.MIC
@@ -405,6 +416,8 @@ class JarvisWakeWordService : Service() {
                     AUDIO_FORMAT,
                     bufferSize
                 )
+            } catch (exception: SecurityException) {
+                throw exception
             } catch (exception: RuntimeException) {
                 lastFailure = exception.message ?: exception.javaClass.simpleName
                 continue

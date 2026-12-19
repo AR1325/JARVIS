@@ -53,6 +53,7 @@ import com.ar1325.jarvis.platform.voice.SpeechVoiceOption
 import com.ar1325.jarvis.platform.voice.OnDeviceSpeechInput
 import com.ar1325.jarvis.platform.voice.JarvisWakeWordService
 import com.ar1325.jarvis.platform.voice.WakeWordProcessIdentity
+import com.ar1325.jarvis.platform.voice.WakeWordFailureClassifier
 import com.ar1325.jarvis.platform.voice.WakeWordProcessRole
 import com.ar1325.jarvis.platform.voice.WakeWordModelRepository
 import com.ar1325.jarvis.ui.JarvisHome

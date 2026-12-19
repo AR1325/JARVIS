@@ -66,9 +66,19 @@ Solo cuando cambies o regeneres la palabra de activación necesitas Python 3 y s
 
 El recurso BPE ya está incluido en el repositorio, así que un build normal no depende de ejecutar Python. GitHub Actions valida que el archivo versionado coincida con el tokenizador BPE fijado, ejecuta los tests y publica el APK de depuración en cada build correcto.
 
+## Memoria local · alpha25 experimental
+
+- Panel independiente «Mapa de conocimiento», con Abraham como nodo central y ramas para proyectos, intereses, objetivos, preferencias, hechos declarados y temas relacionados.
+- El extractor analiza el mensaje del usuario, no la respuesta del modelo. Usa el modelo local cuando está cargado y un conjunto conservador de reglas como respaldo.
+- Cada rama conserva evidencia textual, fecha, confianza y número de menciones. Se pueden eliminar nodos, pausar la captura o borrar el mapa completo.
+- El archivo `knowledge-graph.json` se guarda mediante `AtomicFile` en el almacenamiento privado de la aplicación. No se usa una base de datos en la nube ni se añade una dependencia de Room.
+- La captura automática es experimental: solo toma afirmaciones explícitas, excluye categorías sensibles y no debe tratar una pregunta o hipótesis como un hecho personal.
+
+La escucha «Jarvis» ahora reenvía las peticiones que no coinciden con una habilidad al núcleo conversacional de la actividad principal mediante un broadcast interno con identificador de solicitud. El proceso de voz espera la respuesta y la reproduce con su TTS local. Esta integración necesita que el proceso principal de JARVIS permanezca disponible; si no contesta dentro del límite, el servicio informa el fallo y reanuda el detector. **Esto no declara resuelto el cierre de la activación por voz**: Sherpa-ONNX, AudioRecord y SpeechRecognizer aún deben validarse físicamente en el A55.
+
 ## Rama activa
 
-Desarrollo en feature/android-foundation. La rama main se mantiene intacta hasta que la alpha compile y pase revisión.
+Desarrollo en feature/alpha25-cognitive-memory, basada en feature/android-foundation. La rama main se mantiene intacta hasta que la alpha compile y pase revisión.
 
 ## Licencia
 

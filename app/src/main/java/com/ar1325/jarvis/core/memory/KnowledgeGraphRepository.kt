@@ -65,7 +65,14 @@ class KnowledgeGraphRepository(context: Context) {
 
     suspend fun save(snapshot: KnowledgeGraphSnapshot): Boolean = mutex.withLock {
         withContext(Dispatchers.IO) {
-            runCatching { write(snapshot) }.isSuccess
+            try {
+                write(snapshot)
+                true
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
         }
     }
 

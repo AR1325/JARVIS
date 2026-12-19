@@ -38,6 +38,7 @@ import com.ar1325.jarvis.core.skills.AudioVolumeSkill
 import com.ar1325.jarvis.core.skills.BatteryStatusSkill
 import com.ar1325.jarvis.core.skills.MediaPlaybackSkill
 import com.ar1325.jarvis.core.skills.SkillResult
+import com.ar1325.jarvis.core.shizuku.PendingCommandQueue
 import com.ar1325.jarvis.platform.ai.LocalAiEngine
 import com.ar1325.jarvis.platform.ai.LocalModelRepository
 import com.ar1325.jarvis.platform.ai.LocalModelVariant
@@ -95,7 +96,14 @@ class MainActivity : ComponentActivity() {
         val speakResponse: Boolean,
         val operation: (IJarvisUserService) -> String
     )
-    private var pendingShizukuCommand: PendingShizukuCommand? = null
+    private val pendingShizukuCommands = PendingCommandQueue<PendingShizukuCommand>(
+        capacity = MAX_PENDING_SHIZUKU_COMMANDS
+    )
+    private var shizukuCommandDrainJob: Job? = null
+
+    companion object {
+        private const val MAX_PENDING_SHIZUKU_COMMANDS = 8
+    }
 
     private val shizukuUserServiceArgs by lazy(LazyThreadSafetyMode.NONE) {
         Shizuku.UserServiceArgs(
@@ -223,6 +231,7 @@ class MainActivity : ComponentActivity() {
                 shizukuBindRequested = false
                 isShizukuServiceConnected = false
                 shizukuDiagnostics = "Shizuku se desconectó."
+                discardPendingShizukuCommands("Shizuku se desconectó")
                 feedback = "Shizuku se desconectó. Las habilidades Android normales siguen disponibles."
             }
         }
@@ -233,6 +242,7 @@ class MainActivity : ComponentActivity() {
                 shizukuBindRequested = false
                 isShizukuServiceConnected = false
                 shizukuDiagnostics = "Shizuku devolvió un binder inválido."
+                discardPendingShizukuCommands("Shizuku devolvió una conexión inválida")
                 return
             }
 
@@ -248,11 +258,7 @@ class MainActivity : ComponentActivity() {
                 kotlinx.coroutines.withContext(Dispatchers.Main) {
                     if (!isDestroyed) {
                         shizukuDiagnostics = result
-                        val pending = pendingShizukuCommand
-                        if (pending != null) {
-                            pendingShizukuCommand = null
-                            executeBoundShizukuCommand(remote, pending)
-                        }
+                        drainPendingShizukuCommands(remote)
                     }
                 }
             }
@@ -263,6 +269,7 @@ class MainActivity : ComponentActivity() {
             shizukuBindRequested = false
             isShizukuServiceConnected = false
             shizukuDiagnostics = "El UserService se desconectó."
+            discardPendingShizukuCommands("El UserService se desconectó")
         }
     }
 
@@ -619,6 +626,7 @@ class MainActivity : ComponentActivity() {
         }
         remoteShizukuService = null
         isShizukuServiceConnected = false
+        pendingShizukuCommands.clear()
         runCatching { unregisterReceiver(wakeWordStatusReceiver) }
         Shizuku.removeBinderReceivedListener(shizukuBinderReceivedListener)
         Shizuku.removeBinderDeadListener(shizukuBinderDeadListener)
@@ -677,6 +685,7 @@ class MainActivity : ComponentActivity() {
         } catch (exception: RuntimeException) {
             shizukuBindRequested = false
             shizukuDiagnostics = "No pude enlazar el UserService: ${exception.message ?: "error desconocido"}."
+            discardPendingShizukuCommands("No se pudo enlazar el UserService")
             feedback = shizukuDiagnostics
         }
     }
@@ -1049,36 +1058,57 @@ class MainActivity : ComponentActivity() {
             return
         }
 
-        val remote = remoteShizukuService
-        if (!isShizukuServiceConnected || remote == null) {
-            pendingShizukuCommand = PendingShizukuCommand(actionLabel, speakResponse, operation)
-            feedback = "Solicitando a Shizuku la conexión segura para $actionLabel…"
-            bindShizukuUserService()
+        val command = PendingShizukuCommand(actionLabel, speakResponse, operation)
+        if (!pendingShizukuCommands.enqueue(command)) {
+            feedback = "La cola de Shizuku está llena. Espera a que termine una operación antes de enviar otra."
+            if (speakResponse) speechOutput.speak(feedback)
             return
         }
 
-        executeBoundShizukuCommand(
-            remote,
-            PendingShizukuCommand(actionLabel, speakResponse, operation)
-        )
+        val remote = remoteShizukuService
+        if (isShizukuServiceConnected && remote != null) {
+            drainPendingShizukuCommands(remote)
+        } else {
+            feedback = "Orden guardada. Solicitando a Shizuku la conexión segura para $actionLabel…"
+            bindShizukuUserService()
+        }
     }
 
-    private fun executeBoundShizukuCommand(
-        remote: IJarvisUserService,
-        command: PendingShizukuCommand
-    ) {
-        feedback = "Procesando orden…"
-        activityScope.launch {
-            val result = kotlinx.coroutines.withContext(Dispatchers.IO) {
-                runCatching { command.operation(remote) }
-                    .getOrElse {
-                        "La operación falló: ${it.message ?: "Shizuku se desconectó"}."
-                    }
-            }
-            if (!isDestroyed) {
+    private fun drainPendingShizukuCommands(remote: IJarvisUserService) {
+        if (shizukuCommandDrainJob?.isActive == true ||
+            pendingShizukuCommands.isEmpty
+        ) return
+
+        shizukuCommandDrainJob = activityScope.launch {
+            while (!isDestroyed && !pendingShizukuCommands.isEmpty) {
+                val serviceStillValid = isShizukuServiceConnected &&
+                    remoteShizukuService === remote &&
+                    runCatching { remote.asBinder().isBinderAlive }.getOrDefault(false)
+                if (!serviceStillValid) {
+                    discardPendingShizukuCommands("La conexión de Shizuku cambió durante la cola")
+                    break
+                }
+
+                val command = pendingShizukuCommands.removeNext() ?: continue
+                feedback = "Procesando orden…"
+                val result = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                    runCatching { command.operation(remote) }
+                        .getOrElse {
+                            "La operación falló: ${it.message ?: "Shizuku se desconectó"}."
+                        }
+                }
+
+                if (isDestroyed) break
                 feedback = result
                 if (command.speakResponse) speechOutput.speak(result)
             }
+        }
+    }
+
+    private fun discardPendingShizukuCommands(reason: String) {
+        val discarded = pendingShizukuCommands.clear()
+        if (discarded > 0 && !isDestroyed) {
+            feedback = "$reason. Se descartaron $discarded órdenes pendientes por seguridad."
         }
     }
 

@@ -216,7 +216,7 @@ class LocalAiEngine(
                             - Guarda únicamente afirmaciones explícitas en primera persona, proyectos que el usuario afirma estar desarrollando, intereses, objetivos, preferencias o hechos que declara sobre sí mismo.
                             - "Quiero saber qué es X" es una pregunta, no un interés confirmado. No guardes preguntas, ejemplos hipotéticos, ficción, bromas, suposiciones ni texto citado de otras personas.
                             - No infieras posesiones, experiencias, relaciones, identidad ni características personales.
-                            - No extraigas salud, diagnósticos, religión, ideología política, orientación sexual, vida sexual, antecedentes penales, secretos ni credenciales.
+                            - No extraigas salud, diagnósticos, raza, etnia, nacionalidad u origen, religión, ideología o afiliación política, asociación sindical, orientación sexual, vida sexual, antecedentes penales, secretos ni credenciales.
                             - Cada evidencia debe ser un fragmento literal y comprobable del mensaje original.
                             - Si no hay una afirmación clara, responde {"memories":[]}.
                             - Máximo 4 memorias; etiquetas breves; confianza entre 0 y 1.

@@ -45,6 +45,17 @@ object KnowledgeCandidateExtractor {
         }.distinctBy { KnowledgeGraphMerger.normalize(it.label) + it.kind.name }
     }
 
+    fun mayContainExplicitMemorySignal(text: String): Boolean {
+        val cleaned = text.trim()
+        if (cleaned.length !in 6..700 || cleaned.startsWith("¿") || cleaned.endsWith("?")) {
+            return false
+        }
+        if (containsSensitiveMaterial(cleaned)) return false
+        return Regex(
+            """(?iu)\\b(yo|me|mi|mis|soy|estoy|ando|quiero|prefiero|tengo|estudio|trabajo|vivo|mi objetivo|mi proyecto|me interesa|me gusta)\\b"""
+        ).containsMatchIn(cleaned)
+    }
+
     fun parseModelOutput(raw: String, sourceText: String): List<KnowledgeCandidate> {
         if (containsSensitiveMaterial(sourceText)) return emptyList()
         val start = raw.indexOf('{')
@@ -93,6 +104,7 @@ object KnowledgeCandidateExtractor {
             "salud", "enfermedad", "diagnostico", "medico", "medicina",
             "medicamento", "tratamiento", "pastillas", "ansiedad", "depresion", "terapia",
             "religion", "politica", "sexual", "orientacion", "antecedentes",
+            "raza", "etnia", "nacionalidad", "panameño", "panameña",
             "contraseña", "password", "clave privada", "token secreto", "access token", "api key", "cuenta bancaria"
         )
         val normalizedText = KnowledgeGraphMerger.normalize(text)
@@ -103,8 +115,7 @@ object KnowledgeCandidateExtractor {
         val normalizedEvidence = KnowledgeGraphMerger.normalize(evidence)
         val normalizedSource = KnowledgeGraphMerger.normalize(source)
         return normalizedEvidence.length >= 8 &&
-            (normalizedSource.contains(normalizedEvidence) ||
-                normalizedEvidence.split(' ').count { it in normalizedSource.split(' ') } >= 4)
+            normalizedSource.contains(normalizedEvidence)
     }
 
     private fun topicTags(text: String): List<String> {

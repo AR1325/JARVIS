@@ -38,6 +38,43 @@ class KnowledgeMemoryContextFormatterTest {
     }
 
     @Test
+    fun selectsOnlyMemoriesRelevantToTheCurrentQuestion() {
+        val graph = KnowledgeGraphMerger.merge(
+            KnowledgeGraphSnapshot.empty(1L),
+            listOf(
+                KnowledgeCandidate(
+                    label = "JARVIS",
+                    kind = KnowledgeKind.PROJECT,
+                    description = "Asistente local para Android.",
+                    evidence = "Estoy desarrollando JARVIS.",
+                    confidence = 0.9,
+                    tags = listOf("Android")
+                ),
+                KnowledgeCandidate(
+                    label = "Minecraft",
+                    kind = KnowledgeKind.INTEREST,
+                    description = "Proyecto de servidor de Minecraft.",
+                    evidence = "Estoy preparando un servidor de Minecraft.",
+                    confidence = 0.9,
+                    tags = listOf("Minecraft")
+                )
+            ),
+            now = 2L
+        )
+
+        val jarvisContext = KnowledgeMemoryContextFormatter.format(
+            graph, query = "¿Cómo sigo con JARVIS?"
+        )
+        val unrelatedContext = KnowledgeMemoryContextFormatter.format(
+            graph, query = "¿Qué puedo cocinar hoy?"
+        )
+
+        assertTrue(jarvisContext!!.contains("JARVIS"))
+        assertFalse(jarvisContext.contains("Minecraft"))
+        assertNull(unrelatedContext)
+    }
+
+    @Test
     fun limitsTheNumberOfMemoriesAndSupportsShortContextBudgets() {
         val candidates = (1..5).map { index ->
             KnowledgeCandidate(

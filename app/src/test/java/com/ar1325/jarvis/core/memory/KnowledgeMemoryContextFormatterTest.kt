@@ -48,9 +48,12 @@ class KnowledgeMemoryContextFormatterTest {
                 confidence = 0.8
             )
         }
-        val graph = KnowledgeGraphMerger.merge(
-            KnowledgeGraphSnapshot.empty(1L), candidates, now = 2L
-        )
+        var graph = KnowledgeGraphSnapshot.empty(1L)
+        candidates.forEachIndexed { index, candidate ->
+            graph = KnowledgeGraphMerger.merge(
+                graph, listOf(candidate), now = index.toLong() + 2L
+            )
+        }
 
         val context = KnowledgeMemoryContextFormatter.format(
             graph,

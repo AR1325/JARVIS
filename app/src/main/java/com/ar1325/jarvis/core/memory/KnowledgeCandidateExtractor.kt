@@ -52,7 +52,7 @@ object KnowledgeCandidateExtractor {
         }
         if (containsSensitiveMaterial(cleaned)) return false
         return Regex(
-            """(?iu)\\b(yo|me|mi|mis|soy|estoy|ando|quiero|prefiero|tengo|estudio|trabajo|vivo|mi objetivo|mi proyecto|me interesa|me gusta)\\b"""
+            """(?iu)\b(yo|me|mi|mis|soy|estoy|ando|quiero|prefiero|tengo|estudio|trabajo|vivo|mi objetivo|mi proyecto|me interesa|me gusta)\b"""
         ).containsMatchIn(cleaned)
     }
 

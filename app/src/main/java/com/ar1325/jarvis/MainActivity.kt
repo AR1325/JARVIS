@@ -1059,7 +1059,7 @@ class MainActivity : ComponentActivity() {
         remote: IJarvisUserService,
         command: PendingShizukuCommand
     ) {
-        feedback = "${command.label}…"
+        feedback = "Procesando orden…"
         activityScope.launch {
             val result = kotlinx.coroutines.withContext(Dispatchers.IO) {
                 runCatching { command.operation(remote) }

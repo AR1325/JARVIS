@@ -21,7 +21,7 @@ object KnowledgeMemoryContextFormatter {
         val broadRecall = query?.let {
             val normalized = KnowledgeGraphMerger.normalize(it)
             listOf("que recuerdas", "que sabes de mi", "que conoces de mi")
-                .any(normalized::contains)
+                .any { phrase -> normalized.contains(phrase) }
         } ?: false
 
         val ranked = snapshot.nodes

@@ -8,7 +8,7 @@ object KnowledgeCandidateExtractor {
         Regex("""(?iu)\bme interesa(?:n)?\s+(.{3,100})""") to KnowledgeKind.INTEREST,
         Regex("""(?iu)\bme gusta(?:n)?\s+(.{3,100})""") to KnowledgeKind.INTEREST,
         Regex("""(?iu)\bmi objetivo es\s+(.{4,100})""") to KnowledgeKind.GOAL,
-        Regex("""(?iu)\bquiero\s+(.{4,100})""") to KnowledgeKind.GOAL,
+        Regex("""(?iu)\bquiero\s+(?:aprender|desarrollar|crear|construir|estudiar|trabajar|mejorar|convertirme|ser|dedicarme|lanzar|diseñar|implementar|programar|montar)\s+(.{3,100})""") to KnowledgeKind.GOAL,
         Regex("""(?iu)\bme gustar[ií]a\s+(.{4,100})""") to KnowledgeKind.GOAL,
         Regex("""(?iu)\bprefiero\s+(.{3,100})""") to KnowledgeKind.PREFERENCE,
         Regex("""(?iu)\bestudio\s+(.{3,100})""") to KnowledgeKind.FACT,

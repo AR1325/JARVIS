@@ -6,7 +6,7 @@ Usar alpha24 como versión de auditoría y corrección, sin añadir capacidades 
 
 ## Alcance revisado
 
-- Ciclo de vida de `JarvisWakeWordService`, proceso aislado `:wakeword`, foreground service de micrófono y manejo de errores.
+- Ciclo de vida de `JarvisWakeWordService`, proceso secundario `:wakeword`, foreground service de micrófono y manejo de errores.
 - `AudioRecord`, Sherpa-ONNX, entrega del micrófono al `SpeechRecognizer` local y respuesta mediante TextToSpeech.
 - Diagnóstico de cierres con `ApplicationExitInfo`, preferencias y notificaciones.
 - Descarga y validación de modelos locales, motor LiteRT-LM y ciclo de vida de conversaciones.
@@ -36,7 +36,13 @@ Usar alpha24 como versión de auditoría y corrección, sin añadir capacidades 
 
 **Corrección:** se espera primero con límite de tiempo, se destruye el proceso si se excede y no se cambia el brillo cuando no se pudo leer el valor actual.
 
-### 4. Documentación desactualizada
+### 4. Descripción incorrecta del proceso de voz
+
+**Problema:** la documentación llamaba «aislado» al proceso `:wakeword`, aunque el manifiesto solo define `android:process` y no `android:isolatedProcess`.
+
+**Corrección:** se aclaró que es un proceso secundario separado, con identidad normal de la app. Aísla fallos entre procesos, pero no crea un sandbox de permisos ni una frontera de seguridad.
+
+### 5. Documentación desactualizada
 
 **Problema:** la arquitectura indicaba LiteRT-LM 0.18.0 y describía únicamente las operaciones Wi-Fi del UserService. El README, el documento de modelos, el ADR de runtime y la hoja de ruta seguían presentando Qwen3 como modelo principal o no enumeraban las operaciones Shizuku añadidas.
 

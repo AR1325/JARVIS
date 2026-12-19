@@ -1059,12 +1059,12 @@ class MainActivity : ComponentActivity() {
         remote: IJarvisUserService,
         command: PendingShizukuCommand
     ) {
-        feedback = "\${command.label}…"
+        feedback = "${command.label}…"
         activityScope.launch {
             val result = kotlinx.coroutines.withContext(Dispatchers.IO) {
                 runCatching { command.operation(remote) }
                     .getOrElse {
-                        "La operación falló: \${it.message ?: "Shizuku se desconectó"}."
+                        "La operación falló: ${it.message ?: "Shizuku se desconectó"}."
                     }
             }
             if (!isDestroyed) {

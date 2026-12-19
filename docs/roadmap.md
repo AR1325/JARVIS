@@ -22,6 +22,7 @@
 - [x] Persistir diagnóstico entre reinicios y distinguir salida del proceso principal y del servicio de voz.
 - [x] Respuestas deterministas para saludos y consulta de capacidades; prompt español reforzado para Qwen.
 - [x] Selector Gemma 4 E2B-it / Qwen3 0.6B, descarga verificada de Gemma y liberación del motor anterior antes de cambiar.
+- [x] Reenviar las peticiones de voz no reconocidas por el router al núcleo conversacional local mediante broadcast correlacionado; pendiente validación física y casos de proceso principal ausente.
 - [ ] Probar MediaSession con SimpMusic y reproductores secundarios.
 - [ ] Medir RAM, latencia, batería y térmicas de Gemma 4 E2B-it y Qwen3 en el A55.
 
@@ -54,9 +55,12 @@
 
 ## Alpha 0.6 — Memoria local
 
-- [ ] Room para memoria persistente y preferencias aprobadas.
-- [ ] Comandos personalizados.
-- [ ] Contexto entre sesiones.
+- [x] Base de grafo local con nodos, relaciones, evidencia, confianza y deduplicación.
+- [x] Captura experimental de afirmaciones explícitas de mensajes del usuario con el modelo local y respaldo heurístico.
+- [x] Panel independiente de mapa, pausa de captura y borrado selectivo/total.
+- [ ] Validar precisión de extracción con conversaciones reales y ajustar falsos positivos.
+- [ ] Añadir edición/confirmación de hechos y relaciones.
+- [ ] Evaluar búsqueda semántica local y consolidación entre conversaciones.
 - [ ] Exportación/backup local opcional.
 
 ## Criterios de entrega

@@ -36,6 +36,7 @@ import com.ar1325.jarvis.core.chat.JarvisChatMessage
 import com.ar1325.jarvis.core.memory.KnowledgeCandidateExtractor
 import com.ar1325.jarvis.core.memory.KnowledgeGraphRepository
 import com.ar1325.jarvis.core.memory.KnowledgeGraphSnapshot
+import com.ar1325.jarvis.core.memory.KnowledgeMemoryContextFormatter
 import com.ar1325.jarvis.core.ai.LocalConversationFallback
 import com.ar1325.jarvis.core.skills.AppLaunchSkill
 import com.ar1325.jarvis.core.skills.AudioVolumeSkill
@@ -1271,7 +1272,7 @@ class MainActivity : ComponentActivity() {
             try {
                 conversationResetJob?.join()
                 feedback = "Pensando…"
-                val answer = localAiEngine.respond(prompt)
+                val answer = localAiEngine.respond(prompt, KnowledgeMemoryContextFormatter.format(knowledgeSnapshot))
                 feedback = answer
                 if (speakResponse) speechOutput.speak(answer)
                 onCompleted?.invoke(answer)

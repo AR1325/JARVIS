@@ -3,6 +3,7 @@ package com.ar1325.jarvis.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,7 +11,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -126,6 +130,16 @@ fun KnowledgeMapScreen(
                 }
             }
 
+            Box(
+                modifier = Modifier.fillMaxWidth().height(22.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier.width(1.dp).height(22.dp)
+                        .background(MapAccent.copy(alpha = 0.55f))
+                )
+            }
+
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
@@ -192,14 +206,47 @@ fun KnowledgeMapScreen(
                 orderedKinds.forEach { kind ->
                     val group = memories.filter { it.kind == kind }.sortedByDescending { it.updatedAt }
                     if (group.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(kind.label(), color = KindAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                                Spacer(Modifier.weight(1f))
-                                Text(group.size.toString(), color = MapMuted, fontSize = 10.sp)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(9.dp),
+                            verticalAlignment = Alignment.Top
+                        ) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Surface(
+                                    modifier = Modifier.size(9.dp),
+                                    shape = CircleShape,
+                                    color = KindAccent
+                                ) {}
+                                Box(
+                                    modifier = Modifier.width(1.dp)
+                                        .height((group.size * 92).dp)
+                                        .background(KindAccent.copy(alpha = 0.26f))
+                                )
                             }
-                            group.forEach { node ->
-                                KnowledgeNodeCard(node = node, onDelete = { onDeleteNode(node.id) })
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(kind.label(), color = KindAccent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Spacer(Modifier.weight(1f))
+                                    Text(group.size.toString(), color = MapMuted, fontSize = 10.sp)
+                                }
+                                group.forEach { node ->
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier.width(12.dp).height(1.dp)
+                                                .background(KindAccent.copy(alpha = 0.42f))
+                                        )
+                                        KnowledgeNodeCard(
+                                            node = node,
+                                            modifier = Modifier.weight(1f),
+                                            onDelete = { onDeleteNode(node.id) }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -270,9 +317,9 @@ private fun MapMetric(label: String, value: String, modifier: Modifier = Modifie
 }
 
 @Composable
-private fun KnowledgeNodeCard(node: KnowledgeNode, onDelete: () -> Unit) {
+private fun KnowledgeNodeCard(node: KnowledgeNode, modifier: Modifier = Modifier, onDelete: () -> Unit) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         color = Color(0xFF101E29),
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.065f))

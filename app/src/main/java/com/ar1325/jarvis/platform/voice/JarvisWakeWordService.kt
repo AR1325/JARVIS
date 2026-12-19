@@ -118,6 +118,7 @@ class JarvisWakeWordService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        recordDiagnosticStage("crear servicio de activación")
         // Keep service creation lightweight. Android requires a microphone
         // foreground service to promote itself promptly after startForegroundService().
         createNotificationChannel()
@@ -169,6 +170,7 @@ class JarvisWakeWordService : Service() {
         }
 
         return try {
+            recordDiagnosticStage("promover servicio de micrófono a primer plano")
             // Promote before binding TTS or constructing platform helpers. This
             // avoids spending the foreground-service startup window on initialization.
             promoteToForeground("Preparando detector local…")
@@ -274,6 +276,7 @@ class JarvisWakeWordService : Service() {
         getSharedPreferences("wake_word_diagnostics", MODE_PRIVATE).edit()
             .putString("active_stage", stage)
             .putLong("active_stage_started_ms", now)
+            .remove("failed_stage")
             .commit()
         Log.i(TAG, "Etapa de activación: $stage")
     }
@@ -723,6 +726,7 @@ class JarvisWakeWordService : Service() {
     }
 
     private fun speakAndResume(message: String) {
+        recordDiagnosticStage("reproducir respuesta mediante TextToSpeech")
         val expectedGeneration = wakeWordCycle.beginResponse() ?: return
         val started = speechOutput.speak(message) {
             completeSpeechResponse(expectedGeneration)

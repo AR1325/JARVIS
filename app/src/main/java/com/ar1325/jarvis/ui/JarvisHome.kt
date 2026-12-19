@@ -223,7 +223,11 @@ fun JarvisHome(
     }
 
     LaunchedEffect(repository) {
-        val restored = runCatching { repository.load() }.getOrElse {
+        val restored = try {
+            repository.load()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (exception: Exception) {
             historySaveFailed = true
             return@LaunchedEffect
         }
